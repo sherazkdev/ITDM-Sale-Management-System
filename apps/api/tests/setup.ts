@@ -1,6 +1,6 @@
-import { beforeAll } from "vitest";
+import { afterAll, beforeAll } from "vitest";
 import { resetEnvCacheForTests } from "../src/shared/config/env.js";
-import { resetPrismaForTests } from "../src/shared/db/prisma.js";
+import { disconnectPrisma, resetPrismaForTests } from "../src/shared/db/prisma.js";
 
 beforeAll(() => {
   process.env.NODE_ENV = "test";
@@ -14,4 +14,8 @@ beforeAll(() => {
   process.env.STORAGE_ROOT = process.env.STORAGE_ROOT ?? "./storage-test";
   resetEnvCacheForTests();
   resetPrismaForTests();
+});
+
+afterAll(async () => {
+  await disconnectPrisma();
 });
