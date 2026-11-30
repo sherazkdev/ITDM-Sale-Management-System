@@ -2,6 +2,10 @@ import type { Request, Response } from "express";
 import type { z } from "zod";
 import { AppError } from "../../shared/errors/app-error.js";
 import { ErrorCodes } from "../../shared/errors/error-codes.js";
+import {
+  canViewAssetPurchaseCosts,
+  stripAssetFinancials,
+} from "../../shared/auth/finance-access.js";
 import { asyncHandler } from "../../shared/http/async-handler.js";
 import { sendSuccess } from "../../shared/http/response.js";
 import { getRequestId } from "../../shared/middleware/request-id.js";
@@ -20,6 +24,21 @@ function parseDocumentId(raw: string): bigint {
   return BigInt(raw);
 }
 
+function redactMovementAssetFinancials<
+  T extends { lines?: Array<{ asset?: { purchaseCost?: unknown } | null }> } | null,
+>(req: Request, doc: T): T {
+  const perms = req.principal?.permissions;
+  if (!doc || (perms && canViewAssetPurchaseCosts(perms)) || !Array.isArray(doc.lines)) {
+    return doc;
+  }
+  return {
+    ...doc,
+    lines: doc.lines.map((line) =>
+      line.asset ? { ...line, asset: stripAssetFinancials(line.asset) } : line,
+    ),
+  };
+}
+
 export class AssetMovementController {
   constructor(
     private readonly service: AssetMovementService,
@@ -35,7 +54,12 @@ export class AssetMovementController {
       userId: principal.userId,
       requestId: getRequestId(req),
     });
-    sendSuccess(res, toPublicJson(doc), { requestId: getRequestId(req) }, 201);
+    sendSuccess(
+      res,
+      toPublicJson(redactMovementAssetFinancials(req, doc)),
+      { requestId: getRequestId(req) },
+      201,
+    );
   });
 
   returnAssets = asyncHandler(async (req: Request, res: Response) => {
@@ -47,17 +71,26 @@ export class AssetMovementController {
       userId: principal.userId,
       requestId: getRequestId(req),
     });
-    sendSuccess(res, toPublicJson(doc), { requestId: getRequestId(req) }, 201);
+    sendSuccess(
+      res,
+      toPublicJson(redactMovementAssetFinancials(req, doc)),
+      { requestId: getRequestId(req) },
+      201,
+    );
   });
 
   getIssuance = asyncHandler(async (req: Request, res: Response) => {
     const doc = await this.service.getDocument(parseDocumentId(String(req.params.documentId)));
-    sendSuccess(res, toPublicJson(doc), { requestId: getRequestId(req) });
+    sendSuccess(res, toPublicJson(redactMovementAssetFinancials(req, doc)), {
+      requestId: getRequestId(req),
+    });
   });
 
   getReturn = asyncHandler(async (req: Request, res: Response) => {
     const doc = await this.service.getDocument(parseDocumentId(String(req.params.documentId)));
-    sendSuccess(res, toPublicJson(doc), { requestId: getRequestId(req) });
+    sendSuccess(res, toPublicJson(redactMovementAssetFinancials(req, doc)), {
+      requestId: getRequestId(req),
+    });
   });
 
   currentHolder = asyncHandler(async (req: Request, res: Response) => {

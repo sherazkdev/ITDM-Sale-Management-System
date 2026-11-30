@@ -7,6 +7,10 @@ const ALL_EXCEPT_FINANCE_WRITE = Object.values(PermissionKeys).filter(
 
 const IT_STAFF_PERMISSIONS = Object.values(PermissionKeys).filter(
   (k) =>
+    k !== PermissionKeys.usersManage &&
+    k !== PermissionKeys.rolesManage &&
+    k !== PermissionKeys.auditRead &&
+    k !== PermissionKeys.jobsRun &&
     k !== PermissionKeys.invoicesRead &&
     k !== PermissionKeys.invoicesManage &&
     k !== PermissionKeys.budgetsRead &&

@@ -29,6 +29,11 @@ export function canViewAssetPurchaseCosts(permissions: Set<string>): boolean {
   return permissions.has(PermissionKeys.assetsFinancialsRead);
 }
 
+export function stripAssetFinancials<T extends { purchaseCost?: unknown }>(asset: T): T {
+  const { purchaseCost: _removed, ...rest } = asset as T & { purchaseCost?: unknown };
+  return rest as T;
+}
+
 export function isSuperAdminPrincipal(principal: AuthPrincipal): boolean {
   return principal.permissions.has(PermissionKeys.financialCorrections);
 }

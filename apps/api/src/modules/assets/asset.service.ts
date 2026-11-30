@@ -7,16 +7,12 @@ import {
   normalizeAssetCode,
 } from "../../shared/domain/asset-status.js";
 import { isNonNegative } from "../../shared/money/decimal-math.js";
+import { stripAssetFinancials } from "../../shared/auth/finance-access.js";
 import type { AuditService } from "../../shared/audit/audit.service.js";
 import type { PaginationQuery } from "../../shared/http/pagination.schema.js";
 import type { AssetRepository } from "./asset.repository.js";
 
 export type AssetViewOptions = { includeFinancials: boolean };
-
-function stripFinancials<T extends { purchaseCost?: unknown }>(asset: T): T {
-  const { purchaseCost: _removed, ...rest } = asset as T & { purchaseCost?: unknown };
-  return rest as T;
-}
 
 export class AssetService {
   constructor(
@@ -37,6 +33,7 @@ export class AssetService {
       currentLocation?: string;
     },
     auditContext: { actorUserId?: bigint; requestId?: string },
+    view: AssetViewOptions = { includeFinancials: true },
   ) {
     const assetCode = normalizeAssetCode(input.assetCode);
     if (input.purchaseCost !== undefined && !isNonNegative(input.purchaseCost)) {
@@ -70,7 +67,7 @@ export class AssetService {
         requestId: auditContext.requestId,
         metadata: { assetCode },
       });
-      return asset;
+      return view.includeFinancials ? asset : stripAssetFinancials(asset);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError) {
         if (err.code === "P2002") {
@@ -89,13 +86,14 @@ export class AssetService {
     if (!asset) {
       throw new AppError(ErrorCodes.NOT_FOUND, "Asset not found", 404);
     }
-    return view.includeFinancials ? asset : stripFinancials(asset);
+    return view.includeFinancials ? asset : stripAssetFinancials(asset);
   }
 
   async updateMetadata(
     assetId: bigint,
     data: { assetName?: string; serialNumber?: string; currentLocation?: string },
     auditContext: { actorUserId?: bigint; requestId?: string },
+    view: AssetViewOptions = { includeFinancials: true },
   ) {
     try {
       const asset = await this.repository.updateMetadata(assetId, {
@@ -111,7 +109,7 @@ export class AssetService {
         result: "success",
         requestId: auditContext.requestId,
       });
-      return asset;
+      return view.includeFinancials ? asset : stripAssetFinancials(asset);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
         throw new AppError(ErrorCodes.NOT_FOUND, "Asset not found", 404);
@@ -123,6 +121,7 @@ export class AssetService {
   async retire(
     assetId: bigint,
     auditContext: { actorUserId?: bigint; requestId?: string },
+    view: AssetViewOptions = { includeFinancials: true },
   ) {
     const existing = await this.repository.findById(assetId);
     if (!existing) {
@@ -144,7 +143,7 @@ export class AssetService {
       result: "success",
       requestId: auditContext.requestId,
     });
-    return asset;
+    return view.includeFinancials ? asset : stripAssetFinancials(asset);
   }
 
   async list(
@@ -158,7 +157,7 @@ export class AssetService {
     }
     return {
       ...result,
-      items: result.items.map((a) => stripFinancials(a)),
+      items: result.items.map((a) => stripAssetFinancials(a)),
     };
   }
 

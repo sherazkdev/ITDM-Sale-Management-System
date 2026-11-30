@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import type { z } from "zod";
 import { AppError } from "../../shared/errors/app-error.js";
 import { ErrorCodes } from "../../shared/errors/error-codes.js";
-import { PermissionKeys } from "../../shared/auth/permissions.js";
+import { canViewAssetPurchaseCosts } from "../../shared/auth/finance-access.js";
 import { asyncHandler } from "../../shared/http/async-handler.js";
 import { paginationMeta } from "../../shared/http/pagination.schema.js";
 import { parseListPagination } from "../../shared/http/parse-list-query.js";
@@ -24,14 +24,7 @@ function parseAssetId(raw: string): bigint {
 
 function canViewFinancials(req: Request): boolean {
   const p = req.principal?.permissions;
-  if (!p) {
-    return false;
-  }
-  return (
-    p.has(PermissionKeys.assetsManage) ||
-    p.has(PermissionKeys.assetsFinancialsRead) ||
-    p.has(PermissionKeys.invoicesRead)
-  );
+  return p ? canViewAssetPurchaseCosts(p) : false;
 }
 
 export class AssetController {
@@ -39,10 +32,22 @@ export class AssetController {
 
   register = asyncHandler(async (req: Request, res: Response) => {
     const body = req.body as RegisterBody;
-    const asset = await this.service.register(body, {
-      actorUserId: req.principal?.userId,
-      requestId: getRequestId(req),
-    });
+    const includeFinancials = canViewFinancials(req);
+    if (body.purchaseCost !== undefined && !includeFinancials) {
+      throw new AppError(
+        ErrorCodes.FORBIDDEN,
+        "Missing permission to record asset purchase cost",
+        403,
+      );
+    }
+    const asset = await this.service.register(
+      body,
+      {
+        actorUserId: req.principal?.userId,
+        requestId: getRequestId(req),
+      },
+      { includeFinancials },
+    );
     sendSuccess(res, toPublicJson(asset), { requestId: getRequestId(req) }, 201);
   });
 
@@ -77,15 +82,20 @@ export class AssetController {
       parseAssetId(String(req.params.id)),
       req.body as UpdateBody,
       { actorUserId: req.principal?.userId, requestId: getRequestId(req) },
+      { includeFinancials: canViewFinancials(req) },
     );
     sendSuccess(res, toPublicJson(asset), { requestId: getRequestId(req) });
   });
 
   retire = asyncHandler(async (req: Request, res: Response) => {
-    const asset = await this.service.retire(parseAssetId(String(req.params.id)), {
-      actorUserId: req.principal?.userId,
-      requestId: getRequestId(req),
-    });
+    const asset = await this.service.retire(
+      parseAssetId(String(req.params.id)),
+      {
+        actorUserId: req.principal?.userId,
+        requestId: getRequestId(req),
+      },
+      { includeFinancials: canViewFinancials(req) },
+    );
     sendSuccess(res, toPublicJson(asset), { requestId: getRequestId(req) });
   });
 
