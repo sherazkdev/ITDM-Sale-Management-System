@@ -11,6 +11,7 @@ import { createInvoiceRouter } from "../modules/invoices/invoice.routes.js";
 import { createBudgetRouter } from "../modules/budget/budget.routes.js";
 import { createSearchRouter } from "../modules/search/search.routes.js";
 import { createMaintenanceRouter } from "../modules/maintenance/maintenance.routes.js";
+import { createMaintenanceScheduleRouter } from "../modules/maintenance-schedules/maintenance-schedule.routes.js";
 import { createLicenseRouter } from "../modules/software-licenses/license.routes.js";
 import { createDocumentRouter } from "../modules/documents/document.routes.js";
 import {
@@ -145,6 +146,13 @@ export function createApiRouter(controllers: ApplicationControllers): Router {
     }),
   );
   router.use(
+    "/maintenance-schedules",
+    createMaintenanceScheduleRouter({
+      service: controllers.maintenanceScheduleService,
+      authService: controllers.authService,
+    }),
+  );
+  router.use(
     "/software-licenses",
     createLicenseRouter({
       licenseController: controllers.licenseController,
@@ -197,6 +205,7 @@ export function createApiRouter(controllers: ApplicationControllers): Router {
     "/internal/jobs",
     createInternalJobRouter({
       notificationController: controllers.notificationController,
+      maintenanceScheduleService: controllers.maintenanceScheduleService,
       authService: controllers.authService,
     }),
   );

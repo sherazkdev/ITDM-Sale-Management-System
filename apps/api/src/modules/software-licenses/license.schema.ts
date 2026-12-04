@@ -16,4 +16,7 @@ export const createLicenseSchema = z.object({
 
 export const updateLicenseSchema = createLicenseSchema.partial().omit({ softwareName: true }).extend({
   softwareName: z.string().min(1).max(255).optional(),
+  /** DEF-004 — null unlinks; a value re-links (previously ignored on update). */
+  vendorId: z.coerce.bigint().nullable().optional(),
+  purchaseOrderId: z.coerce.bigint().nullable().optional(),
 });

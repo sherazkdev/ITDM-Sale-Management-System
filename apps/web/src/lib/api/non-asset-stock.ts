@@ -6,7 +6,8 @@ export type NonAssetStockItem = {
   stockCode: string;
   itemName: string;
   itemType: string | null;
-  categoryId: string;
+  /** Legacy — null when entered without Category (Phase 02). */
+  categoryId: string | null;
   quantityOnHand: number | string;
   quantityAvailable: number | string;
   quantityTotalReceived?: number;
@@ -55,7 +56,7 @@ export async function registerNonAssetStockItem(input: {
   stockCode: string;
   itemName: string;
   itemType?: string;
-  categoryId: string;
+  categoryId?: string;
   quantityOnHand: number;
   unitOfMeasure: string;
   purchaseOrderId?: string;
@@ -66,10 +67,10 @@ export async function registerNonAssetStockItem(input: {
   const body: Record<string, unknown> = {
     stockCode: input.stockCode.trim(),
     itemName: input.itemName.trim(),
-    categoryId: input.categoryId,
     quantityOnHand: input.quantityOnHand,
     unitOfMeasure: input.unitOfMeasure,
   };
+  if (input.categoryId?.trim()) body.categoryId = input.categoryId.trim();
   if (input.itemType?.trim()) body.itemType = input.itemType.trim();
   if (input.purchaseOrderId?.trim()) body.purchaseOrderId = input.purchaseOrderId.trim();
   if (input.stockReceivedDate?.trim()) body.stockReceivedDate = input.stockReceivedDate.trim();

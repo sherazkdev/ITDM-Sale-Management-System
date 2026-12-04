@@ -60,6 +60,11 @@ export class ContractController {
     sendSuccess(res, toPublicJson(row), { requestId: getRequestId(req) });
   });
 
+  financialSummary = asyncHandler(async (req: Request, res: Response) => {
+    const summary = await this.service.getFinancialSummary(parseId(String(req.params.id)));
+    sendSuccess(res, toPublicJson(summary), { requestId: getRequestId(req) });
+  });
+
   listPurchaseOrders = asyncHandler(async (req: Request, res: Response) => {
     const rows = await this.service.listPurchaseOrders(parseId(String(req.params.id)));
     sendSuccess(res, toPublicJson(rows), { requestId: getRequestId(req) });

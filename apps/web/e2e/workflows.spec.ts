@@ -33,6 +33,7 @@ test.describe("PO search", () => {
   test("Ctrl+K opens PO search from dashboard", async ({ page }) => {
     await page.goto("/dashboard");
     await page.waitForLoadState("domcontentloaded");
+    await expect(page.getByRole("button", { name: "Open PO search" })).toBeVisible();
     await page.locator("main").click({ position: { x: 8, y: 8 } });
     await page.keyboard.press("Control+k");
     await expect(page).toHaveURL(/\/search/, { timeout: 15_000 });

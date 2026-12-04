@@ -71,6 +71,7 @@ export default function NewContractPage() {
       startDate: "",
       expiryDate: "",
       contractValue: undefined,
+      currency: "USD",
       renewalStatus: "",
     },
   });
@@ -239,6 +240,14 @@ export default function NewContractPage() {
                   error={fieldHasError("contractValue", touchedFields, isSubmitted, errors)}
                   {...register("contractValue")}
                 />
+              </FormField>
+              <FormField
+                label="Currency"
+                htmlFor="currency"
+                description="Currency of the contract value. Only invoices in this currency reduce the remaining amount."
+                error={fieldErrorMessage("currency", touchedFields, isSubmitted, errors)}
+              >
+                <Input id="currency" maxLength={3} className="uppercase" {...register("currency")} />
               </FormField>
               <FormField
                 label="Renewal status"

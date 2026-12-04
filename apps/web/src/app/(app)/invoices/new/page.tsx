@@ -29,7 +29,7 @@ import {
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
 import { createInvoice, type Invoice } from "@/lib/api/invoices";
-import { fetchPurchaseOrders } from "@/lib/api/purchase-orders";
+import { fetchPurchaseOrder, fetchPurchaseOrders } from "@/lib/api/purchase-orders";
 import { createInvoiceSchema, type CreateInvoiceInput } from "@/lib/validators/invoice";
 import { ApiClientError } from "@/lib/api/client";
 
@@ -77,6 +77,13 @@ export default function NewInvoicePage() {
   const preview = watch();
   const poLabel =
     poOptions.find((p) => p.value === preview.purchaseOrderId)?.label ?? "Purchase order";
+
+  // Phase 04 — the contract is DERIVED from the selected PO and shown read-only.
+  const { data: selectedPo } = useQuery({
+    queryKey: ["purchase-order", preview.purchaseOrderId],
+    queryFn: () => fetchPurchaseOrder(preview.purchaseOrderId),
+    enabled: !!preview.purchaseOrderId,
+  });
 
   const mutation = useMutation({
     mutationFn: createInvoice,
@@ -192,6 +199,35 @@ export default function NewInvoicePage() {
                   )}
                 />
               </FormField>
+
+              <FormField
+                className="md:col-span-2"
+                label="Contract (from PO)"
+                htmlFor="derivedContract"
+                description="Taken from the purchase order — change it on the PO, not here."
+              >
+                <Input
+                  id="derivedContract"
+                  readOnly
+                  aria-readonly="true"
+                  className="bg-muted/40"
+                  value={
+                    !preview.purchaseOrderId
+                      ? "Select a purchase order first"
+                      : selectedPo?.contract
+                        ? selectedPo.contract.contractNumber
+                        : selectedPo
+                          ? "No contract on this PO"
+                          : "Loading…"
+                  }
+                />
+              </FormField>
+              {selectedPo ? (
+                <p className="md:col-span-2 -mt-2 text-xs text-muted-foreground">
+                  Invoice currency follows the PO: <strong>{selectedPo.currency}</strong>
+                  {selectedPo.orderType ? ` · ${selectedPo.orderType}` : ""}
+                </p>
+              ) : null}
 
               <FormField
                 label="Invoice date"

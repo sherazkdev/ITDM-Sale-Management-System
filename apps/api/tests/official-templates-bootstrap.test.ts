@@ -1,13 +1,15 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { pino } from "pino";
 import { bootstrapOfficialTemplatesPreEnv } from "../src/shared/bootstrap/official-templates-bootstrap.js";
 import { resetEnvCache } from "../src/shared/config/env.js";
 import { OFFICIAL_TEMPLATE_SHA256 } from "../src/shared/bootstrap/official-template-hashes.js";
 
-const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1")), "../../..");
+// fileURLToPath decodes %20 etc. — the previous URL.pathname form broke on paths containing spaces.
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
 describe("official templates bootstrap", () => {
   let tmp: string;

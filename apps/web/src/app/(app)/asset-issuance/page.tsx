@@ -13,15 +13,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { FilterSelect } from "@/components/common/FilterSelect";
-import { SearchableSelect } from "@/components/forms/SearchableSelect";
+import { EmployeeSearchSelect } from "@/components/forms/EmployeeSearchSelect";
 import { ConfirmDialog } from "@/components/crud/ConfirmDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/common/EmptyState";
 import { WorkflowSection } from "@/components/premium/WorkflowSection";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
-import { fetchEmployees } from "@/lib/api/employees";
+import type { EmployeeLookupRecord } from "@/lib/api/employees";
 import { fetchAssets, type Asset } from "@/lib/api/assets";
 import { issueAssets, returnAssets, saveOfficialMovementXlsx } from "@/lib/api/asset-movements";
 import {
@@ -147,25 +146,14 @@ export default function AssetIssuancePage() {
   const [issueConfirmOpen, setIssueConfirmOpen] = useState(false);
   const [pendingIssue, setPendingIssue] = useState<IssueFormValues | null>(null);
 
-  const { data: employeePage, isLoading: employeesLoading } = useQuery({
-    queryKey: ["employees", "select", "issuance", employeeSearch],
-    queryFn: () =>
-      fetchEmployees({
-        page: 1,
-        pageSize: 100,
-        isActive: true,
-        search: employeeSearch || undefined,
-      }),
-  });
-
+  const [employeeCache, setEmployeeCache] = useState<Record<string, EmployeeLookupRecord>>({});
   const employeeOptions = useMemo(
-    () =>
-      (employeePage?.data ?? []).map((e) => ({
+    () => Object.values(employeeCache).map((e) => ({
         value: e.employeeId,
         label: `${e.fullName} (${e.employeeNumber})`,
         hint: e.department ?? undefined,
       })),
-    [employeePage?.data],
+    [employeeCache],
   );
 
   const issueForm = useForm<IssueFormValues>({
@@ -193,11 +181,11 @@ export default function AssetIssuancePage() {
 
   useEffect(() => {
     if (!issueEmployeeId) return;
-    const emp = employeePage?.data?.find((e) => e.employeeId === issueEmployeeId);
+    const emp = employeeCache[issueEmployeeId];
     if (emp?.department && !issueForm.getValues("receivingDepartment")) {
       issueForm.setValue("receivingDepartment", emp.department, { shouldDirty: true });
     }
-  }, [issueEmployeeId, employeePage?.data, issueForm]);
+  }, [issueEmployeeId, employeeCache, issueForm]);
 
   const { data: inStockPage, isLoading: inStockLoading } = useQuery({
     queryKey: ["assets", "IN_STOCK", "issuance", debouncedIssueAssetSearch],
@@ -439,21 +427,24 @@ export default function AssetIssuancePage() {
                       control={issueForm.control}
                       name="employeeId"
                       render={({ field }) => (
-                        <SearchableSelect
-                          aria-label="Receiving employee"
+                        <EmployeeSearchSelect
+                          ariaLabel="Receiving employee"
                           value={field.value}
-                          onChange={(v) => {
-                            field.onChange(v);
-                            const emp = employeePage?.data?.find((e) => e.employeeId === v);
-                            if (emp?.department) {
-                              issueForm.setValue("receivingDepartment", emp.department, {
+                          onChange={field.onChange}
+                          onEmployeeSelected={(employee) => {
+                            setEmployeeCache((current) => ({
+                              ...current,
+                              [employee.employeeId]: employee,
+                            }));
+                            if (employee.department) {
+                              issueForm.setValue("receivingDepartment", employee.department, {
                                 shouldDirty: true,
                               });
                             }
                           }}
-                          placeholder={employeesLoading ? "Loading…" : "Search employees…"}
+                          initialSearch={employeeSearch}
+                          placeholder="Search employees…"
                           searchPlaceholder="Search by name or number"
-                          options={employeeOptions}
                         />
                       )}
                     />
@@ -576,8 +567,8 @@ export default function AssetIssuancePage() {
                       control={returnForm.control}
                       name="employeeId"
                       render={({ field }) => (
-                        <FilterSelect
-                          aria-label="Employee"
+                        <EmployeeSearchSelect
+                          ariaLabel="Employee"
                           value={field.value}
                           onChange={(v) => {
                             field.onChange(v);
@@ -586,8 +577,14 @@ export default function AssetIssuancePage() {
                             setReturnAssetCache({});
                             setReturnAssetSearch("");
                           }}
-                          placeholder={employeesLoading ? "Loading…" : "Select employee"}
-                          options={employeeOptions}
+                          onEmployeeSelected={(employee) =>
+                            setEmployeeCache((current) => ({
+                              ...current,
+                              [employee.employeeId]: employee,
+                            }))
+                          }
+                          initialSearch={employeeSearch}
+                          placeholder="Select employee"
                         />
                       )}
                     />

@@ -3,6 +3,7 @@ import { asyncHandler } from "../../shared/http/async-handler.js";
 import { sendSuccess } from "../../shared/http/response.js";
 import { getRequestId } from "../../shared/middleware/request-id.js";
 import { toPublicJson } from "../../shared/json/serialize.js";
+import { PermissionKeys } from "../../shared/auth/permissions.js";
 import type { ReportService } from "./report.service.js";
 
 function formatParam(req: Request): string {
@@ -112,7 +113,11 @@ export class ReportController {
       typeof req.query.departmentId === "string" && /^\d+$/.test(req.query.departmentId)
         ? BigInt(req.query.departmentId)
         : undefined;
-    const data = await this.service.employees(format, { departmentId });
+    const data = await this.service.employees(format, {
+      departmentId,
+      includePersonalFields:
+        req.principal?.permissions.has(PermissionKeys.employeesPersonalRead) === true,
+    });
     await this.service.logExport(req.principal?.userId, "employees", getRequestId(req));
     sendReport(req, res, data, format);
   });

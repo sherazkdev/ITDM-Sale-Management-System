@@ -36,8 +36,11 @@ describe("PO search hub field mapping", () => {
       poNumber: "PO-2026-FIX",
       poDate: "2026-07-01",
       currency: "USD",
-      status: "draft",
+      status: "APPROVED",
       validUntil: null,
+      orderType: "LVO",
+      usdEquivalentAmount: "1200.00",
+      classificationBasis: "USD_TOTAL",
       vendorId: "10",
       contractId: null,
       lines: [
@@ -51,7 +54,15 @@ describe("PO search hub field mapping", () => {
         },
       ],
       invoices: [],
-      assets: [],
+      assets: [
+        {
+          assetId: "3",
+          assetCode: "A-1",
+          assetName: "Laptop",
+          assetStatus: "IN_STOCK",
+          purchaseCost: "1200.00",
+        },
+      ],
     },
     nonAssetStockItems: [
       {
@@ -72,14 +83,35 @@ describe("PO search hub field mapping", () => {
     invoiceFinancials: [],
     movements: [
       {
-        assetTransactionId: "9",
+        transactionId: "9",
         transactionType: "ISSUE",
         transactionDate: "2026-07-02T00:00:00.000Z",
         asset: { assetCode: "A-1", assetName: "Laptop" },
         employee: { employeeNumber: "E-42", fullName: "Ada Lovelace" },
       },
     ],
-    maintenance: [],
+    maintenance: [
+      {
+        maintenanceId: "21",
+        maintenanceType: "UPS service",
+        status: "COMPLETED",
+        requestDate: "2026-07-01",
+        completionDate: "2026-07-03",
+        scheduleId: "4",
+        asset: null,
+      },
+    ],
+    maintenanceSchedules: [
+      {
+        scheduleId: "4",
+        title: "UPS quarterly service",
+        intervalMonths: 3,
+        nextDueDate: "2026-10-01",
+        lastCompletedDate: "2026-07-03",
+        status: "ACTIVE",
+        dueState: "SCHEDULED",
+      },
+    ],
     softwareLicenses: [
       {
         licenseId: "7",
@@ -109,6 +141,25 @@ describe("PO search hub field mapping", () => {
   it("renders softwareName (not productName) for licenses", () => {
     expect(formatLicenseName(fixture.softwareLicenses[0]!)).toBe("Office Suite");
     expect("productName" in (fixture.softwareLicenses[0] as Record<string, unknown>)).toBe(false);
+  });
+
+  it("uses API field names for assets (assetStatus / purchaseCost) — DEF-002", () => {
+    const asset = fixture.purchaseOrder.assets[0]! as Record<string, unknown>;
+    expect(asset.assetStatus).toBe("IN_STOCK");
+    expect(asset.purchaseCost).toBe("1200.00");
+    expect("status" in asset).toBe(false);
+    expect("purchasePrice" in asset).toBe(false);
+  });
+
+  it("uses API field names for movements and maintenance — DEF-002", () => {
+    expect(fixture.movements[0]!.transactionId).toBe("9");
+    const m = fixture.maintenance[0]! as Record<string, unknown>;
+    expect(m.maintenanceId).toBe("21");
+    expect(m.requestDate).toBe("2026-07-01");
+    expect(m.completionDate).toBe("2026-07-03");
+    for (const legacy of ["maintenanceRecordId", "scheduledDate", "completedDate"]) {
+      expect(legacy in m).toBe(false);
+    }
   });
 
   it("uses lineSubtotal for PO line totals", () => {

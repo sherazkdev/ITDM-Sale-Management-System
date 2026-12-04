@@ -6,6 +6,7 @@ export type Vendor = {
   vendorId: string;
   vendorName: string;
   registrationNumber: string | null;
+  supplierCode?: string | null;
   contactPerson: string | null;
   phone: string | null;
   email: string | null;

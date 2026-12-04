@@ -20,6 +20,22 @@ export class ContractRepository {
     return this.prisma.contract.update({ where: { contractId }, data });
   }
 
+  countPurchaseOrders(contractId: bigint) {
+    return this.prisma.purchaseOrder.count({ where: { contractId } });
+  }
+
+  /** Invoices (with payments) on every PO linked to the contract — for the financial summary. */
+  listInvoicesForContract(contractId: bigint) {
+    return this.prisma.invoice.findMany({
+      where: { purchaseOrder: { contractId } },
+      include: {
+        payments: { select: { amount: true } },
+        purchaseOrder: { select: { purchaseOrderId: true, poNumber: true } },
+      },
+      orderBy: { invoiceDate: "asc" },
+    });
+  }
+
   listPurchaseOrders(contractId: bigint) {
     return this.prisma.purchaseOrder.findMany({
       where: { contractId },

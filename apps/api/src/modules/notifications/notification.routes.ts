@@ -3,6 +3,7 @@ import { createAuthenticate, requirePermission } from "../../shared/middleware/a
 import { PermissionKeys } from "../../shared/auth/permissions.js";
 import type { NotificationController } from "./notification.controller.js";
 import type { AuthService } from "../auth/auth.service.js";
+import type { MaintenanceScheduleService } from "../maintenance-schedules/maintenance-schedule.service.js";
 
 export function createNotificationRouter(deps: {
   notificationController: NotificationController;
@@ -34,6 +35,7 @@ export function createNotificationRouter(deps: {
 
 export function createInternalJobRouter(deps: {
   notificationController: NotificationController;
+  maintenanceScheduleService: MaintenanceScheduleService;
   authService: AuthService;
 }): Router {
   const router = Router();
@@ -43,6 +45,12 @@ export function createInternalJobRouter(deps: {
     authenticate,
     requirePermission(PermissionKeys.jobsRun),
     deps.notificationController.runExpiryJob,
+  );
+  router.post(
+    "/maintenance/run",
+    authenticate,
+    requirePermission(PermissionKeys.jobsRun),
+    deps.notificationController.runJobWith((asOf) => deps.maintenanceScheduleService.runReminderScan(asOf)),
   );
   return router;
 }

@@ -9,6 +9,13 @@ export const createContractSchema = z.object({
   expiryDate: dateOnly,
   contractValue: z.coerce.number().nonnegative().optional().or(z.nan()).transform((v) => (Number.isNaN(v) ? undefined : v)),
   renewalStatus: z.string().max(64).optional().or(z.literal("")),
+  /** Phase 04 — currency of the contract value; only invoices in this currency reduce "remaining". */
+  currency: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{3}$/, "Use 3-letter currency code")
+    .optional()
+    .or(z.literal("")),
 });
 
 export const updateContractSchema = createContractSchema.omit({ contractNumber: true }).partial();

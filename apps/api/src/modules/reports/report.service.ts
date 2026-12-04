@@ -24,7 +24,10 @@ export class ReportService {
   async inventory(format: ExportFormat) {
     const [assets, nonAssets] = await Promise.all([
       this.prisma.asset.findMany({
-        include: { category: true, currentAssignee: true },
+        include: {
+          category: true,
+          currentAssignee: { select: { fullName: true } },
+        },
         orderBy: { assetCode: "asc" },
         take: 5000,
       }),
@@ -47,7 +50,7 @@ export class ReportService {
       "ASSET",
       a.assetCode,
       a.assetName,
-      a.category.categoryName,
+      a.category?.categoryName ?? "",
       a.assetStatus,
       a.currentAssignee?.fullName ?? "",
       a.currentLocation ?? "",
@@ -56,7 +59,7 @@ export class ReportService {
       "NON_ASSET",
       n.stockCode,
       n.itemName,
-      n.category.categoryName,
+      n.category?.categoryName ?? "",
       String(n.quantityAvailable),
       n.unitOfMeasure,
       n.currentLocation ?? "",
@@ -69,7 +72,15 @@ export class ReportService {
       include: {
         category: true,
         movements: {
-          include: { employee: true },
+          include: {
+            employee: {
+              select: {
+                employeeNumber: true,
+                fullName: true,
+                department: true,
+              },
+            },
+          },
           orderBy: { createdAt: "asc" },
         },
       },
@@ -141,7 +152,10 @@ export class ReportService {
 
   async assetRegister(format: ExportFormat) {
     const assets = await this.prisma.asset.findMany({
-      include: { category: true, currentAssignee: true },
+      include: {
+        category: true,
+        currentAssignee: { select: { fullName: true } },
+      },
       orderBy: { assetCode: "asc" },
       take: 5000,
     });
@@ -150,7 +164,7 @@ export class ReportService {
       a.assetCode,
       a.assetName,
       a.assetStatus,
-      a.category.categoryName,
+      a.category?.categoryName ?? "",
       a.currentAssignee?.fullName ?? "",
     ]);
     return this.formatTabular("asset-register", header, rows, format);
@@ -286,7 +300,7 @@ export class ReportService {
   async assetMovements(format: ExportFormat) {
     const lines = await this.prisma.assetMovementDocumentLine.findMany({
       include: {
-        document: { include: { employee: true } },
+        document: { include: { employee: { select: { fullName: true } } } },
         asset: true,
       },
       orderBy: [{ document: { occurredAt: "desc" } }, { documentLineId: "asc" }],
@@ -447,12 +461,27 @@ export class ReportService {
     return this.formatTabular("audit-logs", header, rows, format);
   }
 
-  async employees(format: ExportFormat, filters?: { departmentId?: bigint }) {
+  async employees(
+    format: ExportFormat,
+    filters?: { departmentId?: bigint; includePersonalFields?: boolean },
+  ) {
     const employees = await this.prisma.employee.findMany({
       where: filters?.departmentId ? { departmentId: filters.departmentId } : undefined,
       orderBy: { employeeNumber: "asc" },
     });
-    const header = ["employeeNumber", "fullName", "department", "email", "contactNumber", "isActive"];
+    const header = [
+      "employeeNumber",
+      "fullName",
+      "department",
+      "email",
+      "contactNumber",
+      "isActive",
+      "designation",
+      "joiningDate",
+      "officialPhone",
+      "officialEmail",
+      ...(filters?.includePersonalFields ? ["cnicNumber", "personalPhone", "personalEmail"] : []),
+    ];
     const rows = employees.map((e) => [
       e.employeeNumber,
       e.fullName,
@@ -460,6 +489,13 @@ export class ReportService {
       e.email ?? "",
       e.contactNumber ?? "",
       e.isActive ? "yes" : "no",
+      e.designation ?? "",
+      e.joiningDate?.toISOString().slice(0, 10) ?? "",
+      e.officialPhone ?? "",
+      e.officialEmail ?? "",
+      ...(filters?.includePersonalFields
+        ? [e.cnicNumber ?? "", e.personalPhone ?? "", e.personalEmail ?? ""]
+        : []),
     ]);
     return this.formatTabular("employees", header, rows, format);
   }

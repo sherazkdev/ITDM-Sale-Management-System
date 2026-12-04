@@ -9,7 +9,7 @@ import type { MovementTotals } from "./non-asset-stock-movements.service.js";
 import { decimalToNumber } from "./non-asset-stock-quantities.js";
 
 type StockWithRelations = NonAssetStockItem & {
-  category: { categoryId: bigint; categoryName: string };
+  category: { categoryId: bigint; categoryName: string } | null;
   purchaseOrder?: Pick<PurchaseOrder, "purchaseOrderId" | "poNumber" | "poDate"> | null;
 };
 

@@ -75,13 +75,13 @@ test.describe("Wave 3 — inventory (asset vs non-asset)", () => {
   });
 
   test("stock entry form submits to detail (UI)", async ({ page }) => {
-    test.skip(!categoryId, "category missing");
     const code = `${stockCode}-UI-${Date.now()}`;
     await page.goto("/assets/new");
     await page.getByRole("button", { name: /non-asset stock/i }).click();
     await page.locator("#stockCode").fill(code);
     await page.locator("#itemName").fill("UI entry item");
-    await page.locator("#na-categoryId").selectOption(categoryId);
+    // Phase 02 (client instruction): Category is no longer part of Add Stock.
+    await expect(page.locator("#na-categoryId")).toHaveCount(0);
     await page.locator("#quantityOnHand").fill("3");
     await page.locator("#unitOfMeasure").selectOption("EACH");
     await page.locator("#stockReceivedDate").fill("2026-06-20");

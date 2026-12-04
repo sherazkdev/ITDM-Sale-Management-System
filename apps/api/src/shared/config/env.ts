@@ -24,6 +24,14 @@ export const envSchema = z
     NOTIFICATION_LEAD_DAYS: z.coerce.number().int().min(1).max(365).default(60),
     ITDMS_ISSUANCE_TEMPLATE_PATH: z.string().optional(),
     ITDMS_RETURN_TEMPLATE_PATH: z.string().optional(),
+    /**
+     * Phase 05 — in-process scheduled jobs (expiry + maintenance reminders).
+     * Default: on in production, off elsewhere; never runs when NODE_ENV=test.
+     */
+    ITDMS_SCHEDULED_JOBS: z.enum(["0", "1"]).optional(),
+    ITDMS_SCHEDULED_JOBS_INTERVAL_MINUTES: z.coerce.number().int().min(5).max(1440).default(360),
+    /** Organisation calendar for "today" in date-only rules (default Asia/Karachi). */
+    ITDMS_ORG_TIMEZONE: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     const strict =

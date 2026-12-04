@@ -119,7 +119,14 @@ export class NonAssetStockMovementsService {
             purchaseOrder: { select: { purchaseOrderId: true, poNumber: true, poDate: true } },
           },
         },
-        employee: true,
+        employee: {
+          select: {
+            employeeId: true,
+            employeeNumber: true,
+            fullName: true,
+            department: true,
+          },
+        },
         performedByUser: true,
       },
     });

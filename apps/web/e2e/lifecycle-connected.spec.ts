@@ -66,7 +66,7 @@ test.describe("Connected business workflows (UI + API)", () => {
     await page.getByLabel(/po number/i).fill(lifecycle.poNumber);
     await pickSearchableSelect(page, "Vendor", lifecycle.vendorName, new RegExp(lifecycle.vendorName, "i"));
     await page.getByLabel(/po date/i).fill("2026-02-01");
-    await page.getByRole("button", { name: /create draft/i }).click();
+    await page.getByRole("button", { name: /create purchase order/i }).click();
     await expect(page).toHaveURL(/\/purchase-orders\/\d+$/, { timeout: 30_000 });
     lifecycle.poId = page.url().split("/").pop() ?? "";
 
@@ -152,7 +152,8 @@ test.describe("Connected business workflows (UI + API)", () => {
     await page.goto("/assets/new");
     await page.getByLabel(/asset code/i).fill(lifecycle.assetCode);
     await page.getByLabel(/asset name/i).fill("Lifecycle Laptop");
-    await page.locator("select").first().selectOption({ index: 1 });
+    // Phase 02 (client instruction): Category is no longer part of Add Stock.
+    await expect(page.getByLabel(/^category/i)).toHaveCount(0);
     await page.getByRole("button", { name: /register asset/i }).click();
     await expect(page).toHaveURL(/\/assets\/\d+$/, { timeout: 30_000 });
     lifecycle.assetId = page.url().split("/").pop() ?? "";

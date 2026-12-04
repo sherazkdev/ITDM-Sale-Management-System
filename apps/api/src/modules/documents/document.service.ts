@@ -126,7 +126,15 @@ export class DocumentService {
       where: { documentId },
       include: {
         lines: { include: { asset: true, transaction: true } },
-        employee: true,
+        employee: {
+          select: {
+            employeeId: true,
+            employeeNumber: true,
+            fullName: true,
+            department: true,
+            designation: true,
+          },
+        },
       },
     });
     if (!doc) {

@@ -1,9 +1,9 @@
 import type { RequestHandler } from "express";
-import type { ZodSchema } from "zod";
+import type { ZodType, ZodTypeDef } from "zod";
 import { AppError } from "../errors/app-error.js";
 import { ErrorCodes } from "../errors/error-codes.js";
 
-export function validateBody<T>(schema: ZodSchema<T>): RequestHandler {
+export function validateBody(schema: ZodType<unknown, ZodTypeDef, unknown>): RequestHandler {
   return (req, _res, next) => {
     const result = schema.safeParse(req.body);
     if (!result.success) {

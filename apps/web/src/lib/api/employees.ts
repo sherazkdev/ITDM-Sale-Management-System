@@ -1,4 +1,4 @@
-import { apiGet, apiGetPage, apiPatch, apiPost } from "./client";
+import { apiFetch, apiGet, apiGetPage, apiPatch, apiPost, type PaginatedResult } from "./client";
 import { toQueryString } from "./query-string";
 import type { CreateEmployeeInput, UpdateEmployeeInput } from "@/lib/validators/employee";
 
@@ -9,46 +9,73 @@ export type Employee = {
   departmentId: string | null;
   department: string | null;
   designation: string | null;
+  cnicNumber?: string | null;
+  officialPhone: string | null;
+  officialEmail: string | null;
+  personalPhone?: string | null;
+  personalEmail?: string | null;
+  joiningDate: string | null;
   contactNumber: string | null;
   email: string | null;
   isActive: boolean;
 };
 
-export type EmployeeListParams = {
-  page?: number;
-  pageSize?: number;
-  search?: string;
-  isActive?: boolean;
-  departmentId?: string;
-  sortBy?: string;
-  sortDir?: "asc" | "desc";
+export type EmployeeLookupRecord = Pick<
+  Employee,
+  "employeeId" | "employeeNumber" | "fullName" | "department"
+>;
+
+export type EmployeeDirectoryParams = {
+  search: string;
+  searchBy?: "employeeNumber" | "cnicNumber";
 };
 
-function cleanOptional(body: Record<string, unknown>) {
+export type EmployeeDeletionCheck = {
+  employee: Pick<Employee, "employeeId" | "employeeNumber" | "fullName">;
+  references: {
+    assignedAssets: number;
+    assetTransactions: number;
+    assetMovementDocuments: number;
+    nonAssetStockMovements: number;
+    linkedUserAccounts: number;
+    storedDocuments: number;
+    notificationEvents: number;
+  };
+  blockers: string[];
+};
+
+function cleanOptional(body: Record<string, unknown>, preserveEmpty = false) {
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(body)) {
-    if (v === "" || v === undefined) continue;
-    out[k] = v;
+  for (const [key, value] of Object.entries(body)) {
+    if (value === undefined) continue;
+    if (value === "") {
+      if (preserveEmpty) out[key] = null;
+      continue;
+    }
+    out[key] = value;
   }
   return out;
 }
 
-export function fetchEmployees(params: EmployeeListParams) {
+export function fetchEmployees(params: EmployeeDirectoryParams): Promise<PaginatedResult<Employee>> {
   return apiGetPage<Employee>(
     `/employees${toQueryString({
-      page: params.page ?? 1,
-      pageSize: params.pageSize ?? 20,
       search: params.search,
-      isActive: params.isActive === undefined ? undefined : params.isActive ? "true" : "false",
-      departmentId: params.departmentId,
-      sortBy: params.sortBy,
-      sortDir: params.sortDir,
+      searchBy: params.searchBy,
     })}`,
   );
 }
 
+export function lookupEmployees(search: string) {
+  return apiGetPage<EmployeeLookupRecord>(`/employees/lookup${toQueryString({ search })}`);
+}
+
 export function fetchEmployee(id: string) {
   return apiGet<Employee>(`/employees/${id}`);
+}
+
+export function fetchEmployeeDeletionCheck(id: string) {
+  return apiGet<EmployeeDeletionCheck>(`/employees/${id}/deletion-check`);
 }
 
 export function createEmployee(input: CreateEmployeeInput) {
@@ -56,7 +83,17 @@ export function createEmployee(input: CreateEmployeeInput) {
 }
 
 export function updateEmployee(id: string, input: UpdateEmployeeInput) {
-  return apiPatch<Employee, UpdateEmployeeInput>(`/employees/${id}`, cleanOptional(input) as UpdateEmployeeInput);
+  return apiPatch<Employee, UpdateEmployeeInput>(
+    `/employees/${id}`,
+    cleanOptional(input, true) as UpdateEmployeeInput,
+  );
+}
+
+export function deleteEmployee(id: string) {
+  return apiFetch<Employee>(`/employees/${id}`, {
+    method: "DELETE",
+    body: JSON.stringify({ confirm: true }),
+  }).then((response) => response.data);
 }
 
 export function deactivateEmployee(id: string) {

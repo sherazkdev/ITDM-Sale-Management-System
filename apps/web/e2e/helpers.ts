@@ -35,6 +35,8 @@ export const STATIC_APP_ROUTES = [
   "/budgets",
   "/maintenance",
   "/maintenance/new",
+  "/maintenance/schedules",
+  "/maintenance/schedules/new",
   "/software-licenses",
   "/software-licenses/new",
   "/search",

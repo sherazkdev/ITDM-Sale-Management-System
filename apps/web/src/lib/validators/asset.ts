@@ -9,7 +9,8 @@ const dateOnly = z
 export const registerAssetSchema = z.object({
   assetCode: z.string().min(1, "Asset code is required").max(64),
   assetName: z.string().min(1, "Asset name is required").max(255),
-  categoryId: z.string().min(1, "Category is required"),
+  /** Legacy optional: client removed Category from active Add Stock UX (Phase 02). */
+  categoryId: z.string().optional().or(z.literal("")),
   serialNumber: z.string().max(128).optional().or(z.literal("")),
   purchaseOrderId: z.string().optional().or(z.literal("")),
   purchaseOrderLineId: z.string().optional().or(z.literal("")),

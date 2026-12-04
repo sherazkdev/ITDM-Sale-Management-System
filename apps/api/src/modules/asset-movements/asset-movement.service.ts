@@ -146,7 +146,15 @@ export class AssetMovementService {
         where: { documentId: document.documentId },
         include: {
           lines: { include: { asset: true, transaction: true } },
-          employee: true,
+          employee: {
+            select: {
+              employeeId: true,
+              employeeNumber: true,
+              fullName: true,
+              department: true,
+              designation: true,
+            },
+          },
         },
       });
     });
@@ -240,7 +248,15 @@ export class AssetMovementService {
         where: { documentId: document.documentId },
         include: {
           lines: { include: { asset: true, transaction: true } },
-          employee: true,
+          employee: {
+            select: {
+              employeeId: true,
+              employeeNumber: true,
+              fullName: true,
+              department: true,
+              designation: true,
+            },
+          },
         },
       });
     });
@@ -251,7 +267,15 @@ export class AssetMovementService {
       where: { documentId },
       include: {
         lines: { include: { asset: true, transaction: true } },
-        employee: true,
+        employee: {
+          select: {
+            employeeId: true,
+            employeeNumber: true,
+            fullName: true,
+            department: true,
+            designation: true,
+          },
+        },
       },
     });
     if (!doc) {
@@ -263,7 +287,17 @@ export class AssetMovementService {
   async getCurrentHolder(assetId: bigint) {
     const asset = await this.prisma.asset.findUnique({
       where: { assetId },
-      include: { currentAssignee: true },
+      include: {
+        currentAssignee: {
+          select: {
+            employeeId: true,
+            employeeNumber: true,
+            fullName: true,
+            department: true,
+            designation: true,
+          },
+        },
+      },
     });
     if (!asset) {
       throw new AppError(ErrorCodes.NOT_FOUND, "Asset not found", 404);

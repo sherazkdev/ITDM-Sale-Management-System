@@ -111,8 +111,9 @@ export default function InvoiceDetailPage() {
           ? { commitmentExchangeRateToUsd: values.commitmentExchangeRateToUsd }
           : {}),
       }),
-    onSuccess: () => {
+    onSuccess: (posted) => {
       toast.success("Invoice posted to budget");
+      for (const w of posted?.warnings ?? []) toast.warning(w, { duration: 10_000 });
       void queryClient.invalidateQueries({ queryKey: ["invoices"] });
       void queryClient.invalidateQueries({ queryKey: ["budgets"] });
     },
@@ -443,6 +444,21 @@ export default function InvoiceDetailPage() {
                 <DetailField
                   label="Vendor"
                   value={invoice.purchaseOrder?.vendor?.vendorName ?? "—"}
+                />
+                <DetailField
+                  label="Contract (from PO)"
+                  value={
+                    invoice.purchaseOrder?.contract ? (
+                      <Link
+                        href={`/contracts/${invoice.purchaseOrder.contract.contractId}`}
+                        className="text-primary hover:underline"
+                      >
+                        {invoice.purchaseOrder.contract.contractNumber}
+                      </Link>
+                    ) : (
+                      "—"
+                    )
+                  }
                 />
                 <DetailField label="Currency" value={currency} />
               </dl>

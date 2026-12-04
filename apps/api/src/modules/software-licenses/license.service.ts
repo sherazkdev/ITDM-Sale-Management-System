@@ -85,8 +85,8 @@ export class LicenseService {
     input: Partial<{
       softwareName: string;
       licenseKeyReference: string;
-      vendorId: bigint;
-      purchaseOrderId: bigint;
+      vendorId: bigint | null;
+      purchaseOrderId: bigint | null;
       startDate: string;
       expiryDate: string;
       licenseQuantity: number;
@@ -100,6 +100,16 @@ export class LicenseService {
     const start = input.startDate ?? existing.startDate.toISOString().slice(0, 10);
     const expiry = input.expiryDate ?? existing.expiryDate.toISOString().slice(0, 10);
     this.validateDates(start, expiry);
+    if (input.vendorId) {
+      const v = await this.prisma.vendor.findUnique({ where: { vendorId: input.vendorId } });
+      if (!v) throw new AppError(ErrorCodes.VALIDATION_ERROR, "Vendor not found", 422);
+    }
+    if (input.purchaseOrderId) {
+      const po = await this.prisma.purchaseOrder.findUnique({
+        where: { purchaseOrderId: input.purchaseOrderId },
+      });
+      if (!po) throw new AppError(ErrorCodes.VALIDATION_ERROR, "Purchase order not found", 422);
+    }
     const row = await this.prisma.softwareLicense.update({
       where: { licenseId },
       data: {
@@ -112,6 +122,12 @@ export class LicenseService {
         ...(input.licenseQuantity !== undefined ? { licenseQuantity: input.licenseQuantity } : {}),
         ...(input.renewalCost !== undefined ? { renewalCost: new Prisma.Decimal(input.renewalCost) } : {}),
         ...(input.status ? { status: input.status } : {}),
+        ...(input.vendorId === null ? { vendor: { disconnect: true } } : {}),
+        ...(input.vendorId ? { vendor: { connect: { vendorId: input.vendorId } } } : {}),
+        ...(input.purchaseOrderId === null ? { purchaseOrder: { disconnect: true } } : {}),
+        ...(input.purchaseOrderId
+          ? { purchaseOrder: { connect: { purchaseOrderId: input.purchaseOrderId } } }
+          : {}),
       },
     });
     await this.audit.record({
@@ -121,6 +137,8 @@ export class LicenseService {
       targetId: String(licenseId),
       result: "success",
       requestId: ctx.requestId,
+      // Field names only — never the licence key value.
+      metadata: { changedFields: Object.keys(input) },
     });
     return viewSecrets ? row : stripSecrets(row);
   }

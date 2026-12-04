@@ -57,6 +57,50 @@ async function acquirePrepareLock(): Promise<() => void> {
   }
 }
 
+/**
+ * Local CLI entry points (avoids `npx` resolution, which costs tens of seconds per call on
+ * low-RAM Windows hosts and was multiplied by every API test file — DEF-012).
+ */
+function resolveCli(relative: string): string | null {
+  for (const base of [apiRoot, path.resolve(apiRoot, "..", "..")]) {
+    const candidate = path.join(base, "node_modules", relative);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+function prismaCommand(args: string): string {
+  const cli = resolveCli(path.join("prisma", "build", "index.js"));
+  return cli ? `"${process.execPath}" "${cli}" ${args}` : `npx prisma ${args}`;
+}
+
+function seedCommand(): string {
+  const tsx = resolveCli(path.join("tsx", "dist", "cli.mjs"));
+  return tsx ? `"${process.execPath}" "${tsx}" prisma/seed.ts` : "npx prisma db seed";
+}
+
+/** True when every local migration folder is recorded as finished in `_prisma_migrations`. */
+async function allMigrationsApplied(url: string): Promise<boolean> {
+  const migrationsDir = path.join(apiRoot, "prisma", "migrations");
+  const local = fs
+    .readdirSync(migrationsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name);
+  const client = new pg.Client({ connectionString: url.replace(/\?.*$/, "") });
+  try {
+    await client.connect();
+    const res: { rows: Array<{ migration_name: string }> } = await client.query(
+      "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL",
+    );
+    const applied = new Set(res.rows.map((r: { migration_name: string }) => r.migration_name));
+    return local.every((name) => applied.has(name));
+  } catch {
+    return false;
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+}
+
 function runPrismaStep(command: string, env: NodeJS.ProcessEnv): void {
   let lastDetail = "";
   for (let attempt = 1; attempt <= 2; attempt += 1) {
@@ -94,8 +138,13 @@ export async function prepareTestDatabase(): Promise<void> {
       SEED_ADMIN_USERNAME: "admin.dev",
       SEED_ADMIN_PASSWORD: "ChangeMe_DevOnly!",
     };
-    runPrismaStep("npx prisma migrate deploy", seedEnv);
-    runPrismaStep("npx prisma db seed", seedEnv);
+    const url = process.env.DATABASE_URL ?? "";
+    if (!url || !(await allMigrationsApplied(url))) {
+      runPrismaStep(prismaCommand("migrate deploy"), seedEnv);
+    }
+    // Seed on every test file: it restores the admin user and system-role permissions that
+    // earlier files may have changed, so test isolation semantics are unchanged.
+    runPrismaStep(seedCommand(), seedEnv);
     prepared = true;
   } finally {
     release();

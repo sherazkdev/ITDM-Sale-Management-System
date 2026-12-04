@@ -2,7 +2,11 @@ import { Router } from "express";
 import { validateBody } from "../../shared/http/validate.js";
 import { createAuthenticate, requirePermission } from "../../shared/middleware/auth.middleware.js";
 import { PermissionKeys } from "../../shared/auth/permissions.js";
-import { registerAssetSchema, updateAssetMetadataSchema } from "./asset.schema.js";
+import {
+  changeAssetStatusSchema,
+  registerAssetSchema,
+  updateAssetMetadataSchema,
+} from "./asset.schema.js";
 import type { AssetController } from "./asset.controller.js";
 import type { AssetMovementController } from "../asset-movements/asset-movement.controller.js";
 import type { AuthService } from "../auth/auth.service.js";
@@ -46,6 +50,17 @@ export function createAssetRouter(deps: {
     requirePermission(PermissionKeys.assetsManage),
     validateBody(updateAssetMetadataSchema),
     deps.assetController.updateMetadata,
+  );
+  router.get(
+    "/:id/status-history",
+    requirePermission(PermissionKeys.assetsRead),
+    deps.assetController.statusHistory,
+  );
+  router.post(
+    "/:id/status",
+    requirePermission(PermissionKeys.assetsManage),
+    validateBody(changeAssetStatusSchema),
+    deps.assetController.changeStatus,
   );
   router.post(
     "/:id/retire",

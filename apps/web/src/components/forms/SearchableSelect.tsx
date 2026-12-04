@@ -25,6 +25,7 @@ type SearchableSelectProps = {
   triggerClassName?: string;
   "aria-label"?: string;
   emptyMessage?: string;
+  onSearchChange?: (value: string) => void;
   /** When false, hides the search field (short lists). Default: on when options.length > 7. */
   searchable?: boolean;
   size?: "sm" | "md";
@@ -44,6 +45,7 @@ export function SearchableSelect({
   triggerClassName,
   "aria-label": ariaLabel,
   emptyMessage = "No matches.",
+  onSearchChange,
   searchable,
   size = "md",
   modal = false,
@@ -72,9 +74,10 @@ export function SearchableSelect({
       onChange(next);
       setOpen(false);
       setQuery("");
+      onSearchChange?.("");
       setHighlight(0);
     },
-    [onChange],
+    [onChange, onSearchChange],
   );
 
   useEffect(() => {
@@ -162,7 +165,10 @@ export function SearchableSelect({
         {showSearch ? (
           <Input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              onSearchChange?.(e.target.value);
+            }}
             placeholder={searchPlaceholder}
             className="mb-2 h-9"
             aria-label="Filter options"

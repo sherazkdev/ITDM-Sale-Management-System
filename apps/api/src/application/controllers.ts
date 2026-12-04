@@ -49,6 +49,7 @@ import { LicenseController } from "../modules/software-licenses/license.controll
 import { DocumentService } from "../modules/documents/document.service.js";
 import { DocumentController } from "../modules/documents/document.controller.js";
 import { NotificationService } from "../modules/notifications/notification.service.js";
+import { MaintenanceScheduleService } from "../modules/maintenance-schedules/maintenance-schedule.service.js";
 import { NotificationController } from "../modules/notifications/notification.controller.js";
 import { AuditController } from "../modules/audit/audit.controller.js";
 import { ReportService } from "../modules/reports/report.service.js";
@@ -84,6 +85,8 @@ export type ApplicationControllers = {
   licenseController: LicenseController;
   documentController: DocumentController;
   notificationController: NotificationController;
+  maintenanceScheduleService: MaintenanceScheduleService;
+  notificationService: NotificationService;
   auditController: AuditController;
   reportController: ReportController;
   userAdminController: UserAdminController;
@@ -111,8 +114,8 @@ export function createApplicationControllers(
   const departmentController = new DepartmentController(departmentService, departmentImportService);
 
   const employeeRepository = new EmployeeRepository(prisma);
-  const employeeService = new EmployeeService(employeeRepository, prisma);
-  const employeeImportService = new EmployeeImportService(prisma, departmentService);
+  const employeeService = new EmployeeService(employeeRepository, prisma, audit);
+  const employeeImportService = new EmployeeImportService(prisma, departmentService, employeeService);
   const employeeController = new EmployeeController(employeeService, employeeImportService);
 
   const roleAdminService = new RoleAdminService(prisma, audit);
@@ -129,7 +132,7 @@ export function createApplicationControllers(
   const assetCategoryController = new AssetCategoryController(assetCategoryService, assetCategoryImportService);
 
   const assetRepository = new AssetRepository(prisma);
-  const assetService = new AssetService(assetRepository, audit);
+  const assetService = new AssetService(assetRepository, audit, prisma);
   const assetController = new AssetController(assetService);
 
   const contractRepository = new ContractRepository(prisma);
@@ -167,6 +170,7 @@ export function createApplicationControllers(
   const documentController = new DocumentController(documentService);
 
   const notificationService = new NotificationService(prisma, env);
+  const maintenanceScheduleService = new MaintenanceScheduleService(prisma);
   const notificationController = new NotificationController(notificationService, env);
 
   const auditController = new AuditController(audit);
@@ -209,6 +213,8 @@ export function createApplicationControllers(
     licenseController,
     documentController,
     notificationController,
+    maintenanceScheduleService,
+    notificationService,
     auditController,
     reportController,
     userAdminController,

@@ -20,7 +20,7 @@ export class UserProfileService {
   async getProfile(userId: bigint) {
     const user = await this.prisma.user.findUnique({
       where: { userId },
-      include: { employee: true },
+      include: { employee: { select: { designation: true, department: true } } },
     });
     if (!user) throw new AppError(ErrorCodes.NOT_FOUND, "User not found", 404);
     const { passwordHash: _p, ...safe } = user;
@@ -50,7 +50,7 @@ export class UserProfileService {
     const user = await this.prisma.user.update({
       where: { userId },
       data,
-      include: { employee: true },
+      include: { employee: { select: { designation: true, department: true } } },
     });
     await this.audit.record({
       actorUserId: userId,

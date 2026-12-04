@@ -7,7 +7,8 @@ export const createNonAssetStockItemSchema = z.object({
   stockCode: z.string().min(1).max(64),
   itemName: z.string().min(1).max(255),
   itemType: z.string().max(64).optional(),
-  categoryId: z.string().regex(/^\d+$/),
+  /** Legacy optional — Category removed from Add Stock UX (Phase 02). */
+  categoryId: z.string().regex(/^\d+$/).optional(),
   quantityOnHand: z.coerce.number().positive("Quantity must be greater than zero"),
   unitOfMeasure: z.enum(UNITS_OF_MEASURE as unknown as [string, ...string[]]),
   purchaseOrderId: z.string().regex(/^\d+$/).optional(),

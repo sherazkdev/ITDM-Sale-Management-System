@@ -23,8 +23,12 @@ export type Invoice = {
     vendorId: string;
     currency: string;
     vendor?: { vendorId: string; vendorName: string };
+    /** Phase 04 — contract is derived from the PO (read-only). */
+    contract?: { contractId: string; contractNumber: string; currency: string | null } | null;
   };
   payments?: InvoicePayment[];
+  /** Phase 04 — non-blocking post warnings (over PO total / over contract value). */
+  warnings?: string[];
 };
 
 export type InvoiceBalance = {

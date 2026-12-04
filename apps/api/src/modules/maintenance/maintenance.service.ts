@@ -24,6 +24,7 @@ export class MaintenanceService {
       assetId?: bigint;
       contractId?: bigint;
       vendorId?: bigint;
+      purchaseOrderId?: bigint;
       maintenanceType: string;
       requestDate: string;
       cost?: number;
@@ -40,6 +41,7 @@ export class MaintenanceService {
         throw new AppError(ErrorCodes.VALIDATION_ERROR, "Vendor not found or inactive", 422);
       }
     }
+    await this.assertLinksExist(input);
     const record = await this.repository.create({
       maintenanceType: input.maintenanceType,
       requestDate: parseDateOnly(input.requestDate),
@@ -49,6 +51,9 @@ export class MaintenanceService {
       asset: input.assetId ? { connect: { assetId: input.assetId } } : undefined,
       contract: input.contractId ? { connect: { contractId: input.contractId } } : undefined,
       vendor: input.vendorId ? { connect: { vendorId: input.vendorId } } : undefined,
+      purchaseOrder: input.purchaseOrderId
+        ? { connect: { purchaseOrderId: input.purchaseOrderId } }
+        : undefined,
     });
     await this.audit.record({
       actorUserId: ctx.actorUserId,
@@ -59,6 +64,28 @@ export class MaintenanceService {
       requestId: ctx.requestId,
     });
     return record;
+  }
+
+  /** 422 (not a 500 FK error) when a referenced contract / PO does not exist. */
+  private async assertLinksExist(input: {
+    vendorId?: bigint;
+    contractId?: bigint;
+    purchaseOrderId?: bigint;
+  }) {
+    if (input.contractId) {
+      const c = await this.prisma.contract.findUnique({ where: { contractId: input.contractId } });
+      if (!c) throw new AppError(ErrorCodes.VALIDATION_ERROR, "Contract not found", 422);
+    }
+    if (input.purchaseOrderId) {
+      const po = await this.prisma.purchaseOrder.findUnique({
+        where: { purchaseOrderId: input.purchaseOrderId },
+      });
+      if (!po) throw new AppError(ErrorCodes.VALIDATION_ERROR, "Purchase order not found", 422);
+    }
+    if (input.vendorId) {
+      const v = await this.prisma.vendor.findUnique({ where: { vendorId: input.vendorId } });
+      if (!v) throw new AppError(ErrorCodes.VALIDATION_ERROR, "Vendor not found", 422);
+    }
   }
 
   async getById(maintenanceId: bigint) {
@@ -75,12 +102,25 @@ export class MaintenanceService {
       maintenanceType?: string;
       vendorId?: bigint | null;
       contractId?: bigint | null;
+      purchaseOrderId?: bigint | null;
       cost?: number;
       remarks?: string;
     },
     ctx: { actorUserId?: bigint; requestId?: string },
   ) {
     const existing = await this.getById(maintenanceId);
+    if (existing.scheduleId && (input.contractId !== undefined || input.purchaseOrderId !== undefined)) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        "Links of a scheduled maintenance record are managed by its schedule",
+        409,
+      );
+    }
+    await this.assertLinksExist({
+      vendorId: input.vendorId ?? undefined,
+      contractId: input.contractId ?? undefined,
+      purchaseOrderId: input.purchaseOrderId ?? undefined,
+    });
     if (existing.status === MaintenanceStatus.completed || existing.status === MaintenanceStatus.cancelled) {
       throw new AppError(ErrorCodes.CONFLICT, "Closed maintenance record cannot be edited", 409);
     }
@@ -90,6 +130,13 @@ export class MaintenanceService {
       ...(input.remarks !== undefined ? { remarks: input.remarks } : {}),
       ...(input.vendorId === null ? { vendor: { disconnect: true } } : {}),
       ...(input.vendorId ? { vendor: { connect: { vendorId: input.vendorId } } } : {}),
+      // DEF-003 — contract (and PO) links were silently ignored on update.
+      ...(input.contractId === null ? { contract: { disconnect: true } } : {}),
+      ...(input.contractId ? { contract: { connect: { contractId: input.contractId } } } : {}),
+      ...(input.purchaseOrderId === null ? { purchaseOrder: { disconnect: true } } : {}),
+      ...(input.purchaseOrderId
+        ? { purchaseOrder: { connect: { purchaseOrderId: input.purchaseOrderId } } }
+        : {}),
     });
     await this.audit.record({
       actorUserId: ctx.actorUserId,
@@ -98,6 +145,7 @@ export class MaintenanceService {
       targetId: String(maintenanceId),
       result: "success",
       requestId: ctx.requestId,
+      metadata: { changedFields: Object.keys(input) },
     });
     return row;
   }
