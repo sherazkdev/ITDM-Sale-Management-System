@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Pencil, UserX } from "lucide-react";
+import { ArrowLeft, Pencil, Trash2, UserX } from "lucide-react";
 
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -33,7 +34,9 @@ import {
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
 import {
+  deleteEmployee,
   deactivateEmployee,
+  fetchEmployeeDeletionCheck,
   fetchEmployee,
   updateEmployee,
 } from "@/lib/api/employees";
@@ -43,13 +46,18 @@ import { DepartmentSelect } from "@/components/forms/DepartmentSelect";
 
 export default function EmployeeDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const id = String(params.id ?? "");
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const canWrite = hasPermission(PermissionKeys.employeesWrite);
+  const canReadPersonal = hasPermission(PermissionKeys.employeesPersonalRead);
+  const canDelete = hasPermission(PermissionKeys.employeesDelete);
 
   const [editOpen, setEditOpen] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirmed, setDeleteConfirmed] = useState(false);
 
   const { data: employee, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["employee", id],
@@ -64,8 +72,16 @@ export default function EmployeeDetailPage() {
           fullName: employee.fullName,
           departmentId: employee.departmentId ?? "",
           designation: employee.designation ?? "",
-          contactNumber: employee.contactNumber ?? "",
-          email: employee.email ?? "",
+          officialPhone: employee.officialPhone ?? "",
+          officialEmail: employee.officialEmail ?? "",
+          joiningDate: employee.joiningDate?.slice(0, 10) ?? "",
+          ...(canReadPersonal
+            ? {
+                cnicNumber: employee.cnicNumber ?? "",
+                personalPhone: employee.personalPhone ?? "",
+                personalEmail: employee.personalEmail ?? "",
+              }
+            : {}),
         }
       : undefined,
   });
@@ -93,6 +109,27 @@ export default function EmployeeDetailPage() {
     },
     onError: (err) => {
       toast.error(err instanceof ApiClientError ? err.message : "Deactivation failed");
+    },
+  });
+
+  const deletionCheckQuery = useQuery({
+    queryKey: ["employee-deletion-check", id],
+    queryFn: () => fetchEmployeeDeletionCheck(id),
+    enabled: deleteOpen && canDelete,
+    retry: false,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteEmployee(id),
+    onSuccess: () => {
+      toast.success("Employee permanently removed");
+      queryClient.removeQueries({ queryKey: ["employee", id] });
+      void queryClient.invalidateQueries({ queryKey: ["employees"] });
+      void queryClient.invalidateQueries({ queryKey: ["employee-deletion-check", id] });
+      router.push("/employees");
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiClientError ? err.message : "Employee removal failed");
     },
   });
 
@@ -148,6 +185,19 @@ export default function EmployeeDetailPage() {
                 </Button>
               </>
             ) : null}
+            {canDelete ? (
+              <Button
+                variant="destructive"
+                size="md"
+                onClick={() => {
+                  setDeleteConfirmed(false);
+                  setDeleteOpen(true);
+                }}
+              >
+                <Trash2 className="h-4 w-4" />
+                Permanently remove
+              </Button>
+            ) : null}
           </div>
         }
       />
@@ -169,8 +219,14 @@ export default function EmployeeDetailPage() {
         aside={
           <SectionCard title="Contact">
             <dl className="flex flex-col gap-3">
-              <DetailField label="Email" value={employee.email ?? "—"} />
-              <DetailField label="Phone" value={employee.contactNumber ?? "—"} />
+              <DetailField label="Official email" value={employee.officialEmail ?? "—"} />
+              <DetailField label="Official phone" value={employee.officialPhone ?? "—"} />
+              {canReadPersonal ? (
+                <>
+                  <DetailField label="Personal email" value={employee.personalEmail ?? "—"} />
+                  <DetailField label="Personal phone" value={employee.personalPhone ?? "—"} />
+                </>
+              ) : null}
             </dl>
           </SectionCard>
         }
@@ -190,6 +246,13 @@ export default function EmployeeDetailPage() {
               />
             ) : null}
             <DetailField label="Designation" value={employee.designation ?? "—"} />
+            <DetailField
+              label="Joining date"
+              value={employee.joiningDate ? employee.joiningDate.slice(0, 10) : "—"}
+            />
+            {canReadPersonal ? (
+              <DetailField label="CNIC" value={employee.cnicNumber ?? "—"} />
+            ) : null}
             <DetailField label="Employee number" value={employee.employeeNumber} />
             <DetailField
               label="Status"
@@ -240,13 +303,47 @@ export default function EmployeeDetailPage() {
                 <Input id="edit-designation" {...editForm.register("designation")} />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-contact">Contact</Label>
-                <Input id="edit-contact" {...editForm.register("contactNumber")} />
+                <Label htmlFor="edit-officialPhone">Official phone</Label>
+                <Input id="edit-officialPhone" {...editForm.register("officialPhone")} />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-email">Email</Label>
-                <Input id="edit-email" type="email" {...editForm.register("email")} />
+                <Label htmlFor="edit-officialEmail">Official email</Label>
+                <Input id="edit-officialEmail" type="email" {...editForm.register("officialEmail")} />
               </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="edit-joiningDate">Joining date</Label>
+                <Input id="edit-joiningDate" type="date" {...editForm.register("joiningDate")} />
+              </div>
+              {canReadPersonal ? (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="edit-cnicNumber">CNIC</Label>
+                    <Input
+                      id="edit-cnicNumber"
+                      placeholder="12345-1234567-1"
+                      {...editForm.register("cnicNumber")}
+                    />
+                    {editForm.formState.errors.cnicNumber ? (
+                      <p className="text-xs text-destructive">
+                        {editForm.formState.errors.cnicNumber.message}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="edit-personalPhone">Personal phone</Label>
+                    <Input id="edit-personalPhone" {...editForm.register("personalPhone")} />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="edit-personalEmail">Personal email</Label>
+                    <Input id="edit-personalEmail" type="email" {...editForm.register("personalEmail")} />
+                    {editForm.formState.errors.personalEmail ? (
+                      <p className="text-xs text-destructive">
+                        {editForm.formState.errors.personalEmail.message}
+                      </p>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
             </div>
             <DialogFooter className="gap-2 sm:gap-0">
               <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
@@ -270,6 +367,80 @@ export default function EmployeeDetailPage() {
         loading={deactivateMutation.isPending}
         onConfirm={() => deactivateMutation.mutate()}
       />
+
+      <Dialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          setDeleteOpen(open);
+          if (!open) setDeleteConfirmed(false);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Permanently remove employee?</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4 text-sm">
+            <p>
+              This permanently removes <strong>{employee.fullName}</strong> (#{employee.employeeNumber}).
+              Historical or linked records will never be deleted automatically.
+            </p>
+            {deletionCheckQuery.isLoading ? (
+              <p className="text-muted-foreground">Checking protected records…</p>
+            ) : deletionCheckQuery.isError ? (
+              <p className="text-destructive">
+                {deletionCheckQuery.error instanceof ApiClientError
+                  ? deletionCheckQuery.error.message
+                  : "Could not verify linked records. Try again before removing this employee."}
+              </p>
+            ) : deletionCheckQuery.data ? (
+              <>
+                <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+                  {Object.entries(deletionCheckQuery.data.references).map(([name, count]) => (
+                    <li key={name}>
+                      {name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}: {count}
+                    </li>
+                  ))}
+                </ul>
+                {deletionCheckQuery.data.blockers.length > 0 ? (
+                  <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-destructive">
+                    <p className="font-medium">Removal is blocked:</p>
+                    <ul className="mt-1 list-disc pl-5">
+                      {deletionCheckQuery.data.blockers.map((blocker) => (
+                        <li key={blocker}>{blocker}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <Checkbox
+                    checked={deleteConfirmed}
+                    onChange={(event) => setDeleteConfirmed(event.target.checked)}
+                    label={`I understand that ${employee.fullName} will be permanently removed.`}
+                  />
+                )}
+              </>
+            ) : null}
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={
+                !deleteConfirmed ||
+                deletionCheckQuery.isLoading ||
+                !deletionCheckQuery.data ||
+                deletionCheckQuery.data.blockers.length > 0
+              }
+              loading={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate()}
+            >
+              Permanently remove
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

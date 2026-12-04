@@ -29,6 +29,12 @@ export function createContractRouter(deps: {
     deps.contractController.update,
   );
   router.get(
+    "/:id/financial-summary",
+    requirePermission(PermissionKeys.contractsRead),
+    requirePermission(PermissionKeys.invoicesRead),
+    deps.contractController.financialSummary,
+  );
+  router.get(
     "/:id/purchase-orders",
     requirePermission(PermissionKeys.contractsRead),
     deps.contractController.listPurchaseOrders,

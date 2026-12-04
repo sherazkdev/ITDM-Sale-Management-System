@@ -1,8 +1,8 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Users } from "lucide-react";
 
@@ -11,7 +11,6 @@ import { DataTable, type Column } from "@/components/common/DataTable";
 import { DataTableToolbar } from "@/components/common/DataTableToolbar";
 import { ImportModal } from "@/components/data-management/ImportModal";
 import { ExportMenu } from "@/components/data-management/ExportMenu";
-import { Pagination } from "@/components/common/Pagination";
 import { StatusPill } from "@/components/common/StatusPill";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ListToolbar } from "@/components/crud/ListToolbar";
@@ -19,121 +18,67 @@ import type { ActiveFilterChip } from "@/components/common/ActiveFilterChips";
 import { employeeListCell } from "@/lib/list-entity-cells";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { FilterSelect } from "@/components/common/FilterSelect";
-import { fetchEmployees, type Employee } from "@/lib/api/employees";
-import { fetchDepartmentSelectOptions } from "@/lib/api/departments";
 import { SearchableSelect } from "@/components/forms/SearchableSelect";
-import { useServerListTable } from "@/lib/hooks/use-server-list-table";
+import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
+import { fetchEmployees, type Employee, type EmployeeDirectoryParams } from "@/lib/api/employees";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
 import { SectionCard } from "@/components/common/SectionCard";
 import { ApiClientError } from "@/lib/api/client";
 
-const EMPLOYEE_LIST_DEFAULTS = { page: 1, pageSize: 20, active: "all", departmentId: "" };
-
 export default function EmployeesPage() {
   const router = useRouter();
   const { hasPermission } = useAuth();
-  const list = useServerListTable({ defaults: EMPLOYEE_LIST_DEFAULTS, defaultSortBy: "employeeNumber" });
-  const activeFilter = list.extras.active ?? "all";
-  const departmentFilter = list.extras.departmentId ?? "";
-
-  const { data: departmentOptions = [] } = useQuery({
-    queryKey: ["departments", "select-options"],
-    queryFn: () => fetchDepartmentSelectOptions(),
-    staleTime: 60_000,
-  });
-
-  const isActive =
-    activeFilter === "active" ? true : activeFilter === "inactive" ? false : undefined;
-
-  const sortParams = useMemo(
-    () => ({
-      sortBy: list.sortBy || "employeeNumber",
-      sortDir: list.sortDir,
-    }),
-    [list.sortBy, list.sortDir],
-  );
+  const canReadPersonal = hasPermission(PermissionKeys.employeesPersonalRead);
+  const [search, setSearch] = useState("");
+  const [searchBy, setSearchBy] =
+    useState<EmployeeDirectoryParams["searchBy"]>("employeeNumber");
+  const debouncedSearch = useDebouncedValue(search.trim());
+  const searchOptions = [
+    { value: "employeeNumber", label: "Employee number" },
+    ...(canReadPersonal ? [{ value: "cnicNumber", label: "CNIC" }] : []),
+  ];
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: [
-      "employees",
-      list.page,
-      list.pageSize,
-      list.debouncedSearch,
-      activeFilter,
-      departmentFilter,
-      sortParams.sortBy,
-      sortParams.sortDir,
-    ],
-    queryFn: () =>
-      fetchEmployees({
-        page: list.page,
-        pageSize: list.pageSize,
-        search: list.debouncedSearch || undefined,
-        isActive,
-        departmentId: departmentFilter || undefined,
-        sortBy: sortParams.sortBy,
-        sortDir: sortParams.sortDir,
-      }),
+    queryKey: ["employees", "directory", searchBy, debouncedSearch],
+    queryFn: () => fetchEmployees({ search: debouncedSearch, searchBy }),
+    enabled: debouncedSearch.length > 0,
   });
 
   const rows = data?.data ?? [];
   const total = data?.meta.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
-
-  const activeFilterChips = useMemo((): ActiveFilterChip[] => {
-    const chips: ActiveFilterChip[] = [];
-    if (list.search.trim()) {
-      chips.push({
-        id: "search",
-        label: `Search: ${list.search.trim()}`,
-        onRemove: () => list.patch({ search: "", page: 1 }),
-      });
-    }
-    if (departmentFilter) {
-      const deptLabel =
-        departmentOptions.find((o) => o.value === departmentFilter)?.label ?? departmentFilter;
-      chips.push({
-        id: "department",
-        label: `Department: ${deptLabel}`,
-        onRemove: () => list.patch({ extras: { departmentId: "" }, page: 1 }),
-      });
-    }
-    if (activeFilter !== "all") {
-      chips.push({
-        id: "active",
-        label: activeFilter === "active" ? "Status: Active" : "Status: Inactive",
-        onRemove: () => list.patch({ extras: { active: "all" }, page: 1 }),
-      });
-    }
-    return chips;
-  }, [activeFilter, departmentFilter, departmentOptions, list]);
+  const activeFilterChips: ActiveFilterChip[] = search.trim()
+    ? [
+        {
+          id: "search",
+          label: `Exact ${searchBy === "cnicNumber" ? "CNIC" : "employee number"}: ${search.trim()}`,
+          onRemove: () => setSearch(""),
+        },
+      ]
+    : [];
 
   const columns: Column<Employee>[] = [
     {
       key: "fullName",
       header: "Employee",
-      sortable: true,
-      serverSortKey: "employeeNumber",
-      cell: (e) => employeeListCell(e),
+      cell: (employee) => employeeListCell(employee),
     },
     {
       key: "department",
       header: "Department",
       hideOnMobile: true,
-      cell: (e) => e.department ?? "—",
+      cell: (employee) => employee.department ?? "—",
     },
     {
       key: "designation",
       header: "Designation",
       hideOnMobile: true,
-      cell: (e) => e.designation ?? "—",
+      cell: (employee) => employee.designation ?? "—",
     },
     {
       key: "isActive",
       header: "Status",
-      cell: (e) => <StatusPill status={e.isActive ? "active" : "inactive"} dot />,
+      cell: (employee) => <StatusPill status={employee.isActive ? "active" : "inactive"} dot />,
     },
   ];
 
@@ -142,7 +87,7 @@ export default function EmployeesPage() {
       <PageHeader
         eyebrow="Directory"
         title="Employees"
-        description="Employee directory and lifecycle records. Search, filter, and open profiles from the table below."
+        description="Find a specific employee by exact employee number, or use CNIC if your role has personal-data access."
         actions={
           hasPermission(PermissionKeys.employeesWrite) ? (
             <Button asChild size="md">
@@ -156,50 +101,30 @@ export default function EmployeesPage() {
       />
 
       <ListToolbar
-        search={list.search}
-        onSearchChange={(v) => {
-          list.patch({ search: v, page: 1 });
-        }}
-        searchPlaceholder="Search name or number…"
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder={searchBy === "cnicNumber" ? "Enter 13-digit CNIC…" : "Enter exact employee number…"}
         filters={
-          <>
-            <div className="w-full sm:w-56">
-              <SearchableSelect
-                aria-label="Department filter"
-                value={departmentFilter}
-                onChange={(v) => list.patch({ extras: { departmentId: v }, page: 1 })}
-                options={[{ value: "", label: "All departments" }, ...departmentOptions]}
-                placeholder="All departments"
-                searchPlaceholder="Filter by department…"
-              />
-            </div>
-            <FilterSelect
-              aria-label="Status filter"
-              value={activeFilter === "all" ? "" : activeFilter}
-              onChange={(v) => {
-                list.patch({ extras: { active: v || "all" }, page: 1 });
-              }}
-              placeholder="All statuses"
-              options={[
-                { value: "active", label: "Active" },
-                { value: "inactive", label: "Inactive" },
-              ]}
+          <div className="w-full sm:w-48">
+            <SearchableSelect
+              aria-label="Employee search field"
+              value={searchBy ?? "employeeNumber"}
+              onChange={(value) =>
+                setSearchBy(value === "cnicNumber" ? "cnicNumber" : "employeeNumber")
+              }
+              options={searchOptions}
+              placeholder="Search field"
+              searchable={false}
             />
-          </>
+          </div>
         }
         activeFilterChips={activeFilterChips}
-        onResetFilters={() =>
-          list.patch({
-            search: "",
-            extras: { active: "all", departmentId: "" },
-            page: 1,
-          })
-        }
+        onResetFilters={() => setSearch("")}
       />
 
       {isError ? (
-        <Card className="p-4 text-sm text-destructive border-destructive/30">
-          {error instanceof ApiClientError ? error.message : "Failed to load employees."}{" "}
+        <Card className="border-destructive/30 p-4 text-sm text-destructive">
+          {error instanceof ApiClientError ? error.message : "Failed to search employees."}{" "}
           <Button variant="link" className="h-auto p-0" onClick={() => refetch()}>
             Retry
           </Button>
@@ -208,23 +133,18 @@ export default function EmployeesPage() {
 
       <SectionCard flush className="shadow-soft">
         <DataTableToolbar
-          rangeLabel={`${total === 0 ? "No" : total} employee${total === 1 ? "" : "s"} in view`}
+          rangeLabel={
+            !debouncedSearch
+              ? "Search to view an employee"
+              : `${total} exact match${total === 1 ? "" : "es"}`
+          }
           trailing={
             <div className="flex flex-wrap items-center gap-2">
               {hasPermission(PermissionKeys.employeesWrite) ? (
                 <ImportModal entity="employees" />
               ) : null}
               {hasPermission(PermissionKeys.reportsRead) ? (
-                <ExportMenu
-                  entity="employees"
-                  filterParams={{
-                    search: list.debouncedSearch || undefined,
-                    active: activeFilter !== "all" ? activeFilter : undefined,
-                    departmentId: departmentFilter || undefined,
-                    sortBy: sortParams.sortBy,
-                    sortDir: sortParams.sortDir,
-                  }}
-                />
+                <ExportMenu entity="employees" />
               ) : null}
             </div>
           }
@@ -233,35 +153,24 @@ export default function EmployeesPage() {
           tableId="employees"
           data={rows}
           columns={columns}
-          getRowId={(e) => e.employeeId}
+          getRowId={(employee) => employee.employeeId}
           loading={isLoading}
-          sortMode="server"
-          serverSort={sortParams}
-          onServerSortChange={list.onServerSortChange}
+          sortMode="off"
           caption="Employee directory"
-          onRowClick={(e) => router.push(`/employees/${e.employeeId}`)}
+          onRowClick={(employee) => router.push(`/employees/${employee.employeeId}`)}
           empty={
             <EmptyState
               icon={Users}
-              title="No employees found"
-              description="Adjust filters or add a new employee."
+              title={debouncedSearch ? "No employee found" : "Search the employee directory"}
+              description={
+                debouncedSearch
+                  ? "Check the identifier and search field, then try again."
+                  : "Enter an exact employee number to retrieve one employee record."
+              }
             />
           }
           className="border-0 shadow-none rounded-none"
         />
-        <div className="border-t border-border px-4 py-3 md:px-6">
-          <Pagination
-            page={list.page}
-            totalPages={totalPages}
-            total={total}
-            pageSize={list.pageSize}
-            onPageChange={(p) => list.patch({ page: p })}
-            onPageSizeChange={(s) => {
-              list.patch({ pageSize: s, page: 1 });
-            }}
-            itemLabel="employees"
-          />
-        </div>
       </SectionCard>
     </div>
   );

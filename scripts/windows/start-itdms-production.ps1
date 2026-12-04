@@ -31,6 +31,9 @@ Get-Content $ApiEnvFile | ForEach-Object {
 
 $env:PORT = "$ApiPort"
 $env:NODE_ENV = "production"
+# Offline client PC: no outbound telemetry from Next.js.
+$env:NEXT_TELEMETRY_DISABLED = "1"
+# Reminder scheduler (expiry + quarterly maintenance) runs in-process in production unless config\api.env sets ITDMS_SCHEDULED_JOBS=0.
 
 $apiPidFile = Join-Path $logs "itdms-api.pid"
 $webPidFile = Join-Path $logs "itdms-web.pid"

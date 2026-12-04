@@ -36,7 +36,15 @@ export class AssetMovementOfficialExportService {
     const doc = await this.prisma.assetMovementDocument.findUnique({
       where: { documentId },
       include: {
-        employee: { include: { departmentRef: true } },
+        employee: {
+          select: {
+            employeeId: true,
+            fullName: true,
+            designation: true,
+            department: true,
+            departmentRef: { select: { departmentName: true } },
+          },
+        },
         processedByUser: true,
         lines: { include: { asset: true } },
       },

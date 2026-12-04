@@ -9,11 +9,16 @@ import { parseListPagination } from "../../shared/http/parse-list-query.js";
 import { sendSuccess } from "../../shared/http/response.js";
 import { getRequestId } from "../../shared/middleware/request-id.js";
 import { toPublicJson } from "../../shared/json/serialize.js";
-import { registerAssetSchema, updateAssetMetadataSchema } from "./asset.schema.js";
+import {
+  changeAssetStatusSchema,
+  registerAssetSchema,
+  updateAssetMetadataSchema,
+} from "./asset.schema.js";
 import type { AssetService } from "./asset.service.js";
 
 type RegisterBody = z.infer<typeof registerAssetSchema>;
 type UpdateBody = z.infer<typeof updateAssetMetadataSchema>;
+type ChangeStatusBody = z.infer<typeof changeAssetStatusSchema>;
 
 function parseAssetId(raw: string): bigint {
   if (!/^\d+$/.test(raw)) {
@@ -97,6 +102,22 @@ export class AssetController {
       { includeFinancials: canViewFinancials(req) },
     );
     sendSuccess(res, toPublicJson(asset), { requestId: getRequestId(req) });
+  });
+
+  changeStatus = asyncHandler(async (req: Request, res: Response) => {
+    const body = req.body as ChangeStatusBody;
+    const asset = await this.service.changeStatus(
+      parseAssetId(String(req.params.id)),
+      body,
+      { actorUserId: req.principal?.userId, requestId: getRequestId(req) },
+      { includeFinancials: canViewFinancials(req) },
+    );
+    sendSuccess(res, toPublicJson(asset), { requestId: getRequestId(req) });
+  });
+
+  statusHistory = asyncHandler(async (req: Request, res: Response) => {
+    const rows = await this.service.listStatusChanges(parseAssetId(String(req.params.id)));
+    sendSuccess(res, toPublicJson(rows), { requestId: getRequestId(req) });
   });
 
   history = asyncHandler(async (req: Request, res: Response) => {

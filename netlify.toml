@@ -4,6 +4,9 @@
 
 [build]
   base = "/"
+  # Fail-closed: Netlify skips every build (exit 0 = skip) unless the site explicitly sets
+  # ITDMS_ALLOW_NETLIFY_DEPLOY=1. Prevents accidental automatic deploys from pushes.
+  ignore = "if [ \"$ITDMS_ALLOW_NETLIFY_DEPLOY\" = \"1\" ]; then exit 1; else exit 0; fi"
   command = "npm ci && npm run build --workspace=@itdms/web"
   publish = "apps/web/.next"
 

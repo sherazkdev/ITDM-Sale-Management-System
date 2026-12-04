@@ -30,7 +30,6 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
 import { registerAsset, type Asset } from "@/lib/api/assets";
 import { registerNonAssetStockItem } from "@/lib/api/non-asset-stock";
-import { fetchAssetCategories } from "@/lib/api/asset-categories";
 import { fetchPurchaseOrders } from "@/lib/api/purchase-orders";
 import { registerAssetSchema, type RegisterAssetInput } from "@/lib/validators/asset";
 import {
@@ -54,26 +53,27 @@ export default function NewAssetPage() {
     searchParams.get("kind") === "non_asset" ? "non_asset" : "asset",
   );
   const canManage = hasPermission(PermissionKeys.assetsManage);
-  const canSeePurchaseCost =
-    hasPermission(PermissionKeys.assetsManage) ||
-    hasPermission(PermissionKeys.assetsFinancialsRead) ||
-    hasPermission(PermissionKeys.invoicesRead);
-
-  const { data: categories = [], isLoading: categoriesLoading } = useQuery({
-    queryKey: ["asset-categories"],
-    queryFn: fetchAssetCategories,
-  });
+  /** Mirrors the API rule: recording/reading purchase cost requires assets.financials.read. */
+  const canSeePurchaseCost = hasPermission(PermissionKeys.assetsFinancialsRead);
 
   const { data: poPage } = useQuery({
     queryKey: ["purchase-orders", "stock-entry"],
     queryFn: () => fetchPurchaseOrders({ page: 1, pageSize: 50 }),
-    enabled: entryKind === "non_asset",
   });
+  const poOptions = [
+    { value: "", label: "None" },
+    ...(poPage?.data ?? []).map((po) => ({
+      value: po.purchaseOrderId,
+      label: po.poNumber,
+      hint: po.vendor?.vendorName,
+    })),
+  ];
 
   const {
     register,
     handleSubmit,
     watch,
+    control,
     formState: { errors, isDirty, touchedFields, isSubmitted },
   } = useForm<RegisterAssetInput>({
     resolver: zodResolver(registerAssetSchema),
@@ -151,8 +151,7 @@ export default function NewAssetPage() {
     );
   }
 
-  const categoryName =
-    categories.find((c) => c.categoryId === preview.categoryId)?.categoryName ?? "Category";
+  const previewPo = poOptions.find((o) => o.value && o.value === preview.purchaseOrderId)?.label;
 
   return (
     <div className="flex flex-col gap-6">
@@ -194,17 +193,18 @@ export default function NewAssetPage() {
       <CreateFormLayout
         aside={
           <>
-            <CreateFormValidationCard requiredFields={["Asset code", "Asset name", "Category"]} />
+            <CreateFormValidationCard requiredFields={["Asset code", "Asset name"]} />
             <CreateFormTips
               tips={[
-                "Asset codes must be unique in the register.",
-                "Link purchase order lines when receiving goods against a PO.",
+                "Asset codes are assigned manually and must be unique in the register.",
+                "Link the purchase order when receiving goods against a PO.",
               ]}
             />
             <CreateFormPreviewCard title="Register preview">
               <p className="font-medium truncate">{preview.assetName || "Asset name"}</p>
               <p className="text-xs text-muted-foreground truncate">
-                {preview.assetCode || "Code"} · {categoryName}
+                {preview.assetCode || "Code"}
+                {previewPo ? ` · PO ${previewPo}` : ""}
               </p>
               {preview.currentLocation ? (
                 <p className="text-xs text-muted-foreground truncate">{preview.currentLocation}</p>
@@ -249,27 +249,20 @@ export default function NewAssetPage() {
                 </FormField>
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="categoryId" required>
-                  Category
-                </Label>
-                <NativeSelect
-                  id="categoryId"
-                  error={!!errors.categoryId}
-                  disabled={categoriesLoading}
-                  {...register("categoryId")}
-                >
-                  <option value="" disabled>
-                    Select category
-                  </option>
-                  {categories.map((c) => (
-                    <option key={c.categoryId} value={c.categoryId}>
-                      {c.categoryName}
-                    </option>
-                  ))}
-                </NativeSelect>
-                {errors.categoryId ? (
-                  <p className="text-xs text-destructive">{errors.categoryId.message}</p>
-                ) : null}
+                <Label>Purchase order (optional)</Label>
+                <Controller
+                  control={control}
+                  name="purchaseOrderId"
+                  render={({ field }) => (
+                    <SearchableSelect
+                      value={field.value ?? ""}
+                      onChange={field.onChange}
+                      placeholder="None"
+                      aria-label="Purchase order"
+                      options={poOptions}
+                    />
+                  )}
+                />
               </div>
               <div className="flex flex-col gap-1.5 md:col-span-2">
                 <Label htmlFor="assetName" required>
@@ -330,12 +323,12 @@ export default function NewAssetPage() {
         aside={
           <>
             <CreateFormValidationCard
-              requiredFields={["Stock code", "Item name", "Category", "Quantity", "Unit"]}
+              requiredFields={["Stock code", "Item name", "Quantity", "Unit"]}
             />
             <CreateFormTips
               tips={[
-                "Non-asset items track quantity and commercial units (Each, Feet, Kg, …).",
-                "Withdrawals and consumption are not automated — available qty equals on-hand qty.",
+                "Non-asset items track quantity and commercial units (Each, Feet, Kg, …); decimals are allowed.",
+                "Issue, return, replenish and write-off from the item page — every change is kept in the stock ledger.",
               ]}
             />
             <CreateFormPreviewCard title="Stock preview">
@@ -386,23 +379,6 @@ export default function NewAssetPage() {
                 <Input id="stockReceivedDate" type="date" {...nonAssetForm.register("stockReceivedDate")} />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="na-categoryId" required>
-                  Category
-                </Label>
-                <NativeSelect
-                  id="na-categoryId"
-                  {...nonAssetForm.register("categoryId")}
-                  disabled={categoriesLoading}
-                >
-                  <option value="">Select category</option>
-                  {categories.map((c) => (
-                    <option key={c.categoryId} value={c.categoryId}>
-                      {c.categoryName}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="quantityOnHand" required>
                   Quantity
                 </Label>
@@ -440,14 +416,7 @@ export default function NewAssetPage() {
                       onChange={field.onChange}
                       placeholder="None"
                       aria-label="Purchase order"
-                      options={[
-                        { value: "", label: "None" },
-                        ...(poPage?.data ?? []).map((po) => ({
-                          value: po.purchaseOrderId,
-                          label: po.poNumber,
-                          hint: po.vendor?.vendorName,
-                        })),
-                      ]}
+                      options={poOptions}
                     />
                   )}
                 />

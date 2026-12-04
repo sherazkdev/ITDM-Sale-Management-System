@@ -28,17 +28,25 @@ const PO_STATUS_FILTER = [
   { value: "", label: "All statuses" },
   { value: "DRAFT", label: "Draft" },
   { value: "SUBMITTED", label: "Submitted" },
-  { value: "APPROVED", label: "Approved" },
+  { value: "APPROVED", label: "Recorded (approved externally)" },
   { value: "CANCELLED", label: "Cancelled" },
 ];
 
-const PO_LIST_DEFAULTS = { page: 1, pageSize: 20, sortDir: "desc" as const, status: "" };
+const PO_TYPE_FILTER = [
+  { value: "", label: "All types" },
+  { value: "LVO", label: "LVO (< USD 2,000)" },
+  { value: "PO", label: "PO (≥ USD 2,000)" },
+  { value: "REVIEW", label: "Needs lines / FX rate" },
+];
+
+const PO_LIST_DEFAULTS = { page: 1, pageSize: 20, sortDir: "desc" as const, status: "", orderType: "" };
 
 export default function PurchaseOrdersPage() {
   const router = useRouter();
   const { hasPermission } = useAuth();
   const list = useServerListTable({ defaults: PO_LIST_DEFAULTS, defaultSortBy: "purchaseOrderId" });
   const statusFilter = list.extras.status ?? "";
+  const typeFilter = list.extras.orderType ?? "";
 
   const sortParams = useMemo(
     () => ({
@@ -55,6 +63,7 @@ export default function PurchaseOrdersPage() {
       list.pageSize,
       list.debouncedSearch,
       statusFilter,
+      typeFilter,
       sortParams.sortBy,
       sortParams.sortDir,
     ],
@@ -64,6 +73,7 @@ export default function PurchaseOrdersPage() {
         pageSize: list.pageSize,
         search: list.debouncedSearch || undefined,
         status: statusFilter || undefined,
+        orderType: typeFilter || undefined,
         sortBy: sortParams.sortBy,
         sortDir: sortParams.sortDir,
       }),
@@ -91,8 +101,15 @@ export default function PurchaseOrdersPage() {
         onRemove: () => list.patch({ extras: { status: "" }, page: 1 }),
       });
     }
+    if (typeFilter) {
+      chips.push({
+        id: "orderType",
+        label: `Type: ${PO_TYPE_FILTER.find((o) => o.value === typeFilter)?.label ?? typeFilter}`,
+        onRemove: () => list.patch({ extras: { orderType: "" }, page: 1 }),
+      });
+    }
     return chips;
-  }, [list, statusFilter]);
+  }, [list, statusFilter, typeFilter]);
 
   const columns: Column<PurchaseOrder>[] = [
     {
@@ -101,6 +118,24 @@ export default function PurchaseOrdersPage() {
       sortable: true,
       serverSortKey: "poNumber",
       cell: (po) => purchaseOrderListCell(po),
+    },
+    {
+      key: "orderType",
+      header: "Type",
+      cell: (po) => (
+        <span
+          className={
+            po.orderType === "LVO"
+              ? "rounded bg-muted px-2 py-0.5 text-xs font-semibold"
+              : po.orderType === "PO"
+                ? "rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
+                : "text-xs text-muted-foreground"
+          }
+          title={po.orderType ? undefined : "Add lines (and a manual FX rate for non-USD) to classify"}
+        >
+          {po.orderType ?? "Review"}
+        </span>
+      ),
     },
     {
       key: "totalAmount",
@@ -123,7 +158,7 @@ export default function PurchaseOrdersPage() {
     <div className="page-stack">
       <PageHeader
         title="Purchase orders"
-        description="PO drafts, lines, and procurement."
+        description="Externally approved POs and LVOs — lines, invoices and linked stock."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {hasPermission(PermissionKeys.reportsRead) ? (
@@ -136,7 +171,7 @@ export default function PurchaseOrdersPage() {
               <Button asChild size="md">
                 <Link href="/purchase-orders/new">
                   <Plus className="h-4 w-4" />
-                  New draft
+                  New purchase order
                 </Link>
               </Button>
             ) : null}
@@ -149,22 +184,32 @@ export default function PurchaseOrdersPage() {
         onSearchChange={(v) => {
           list.patch({ search: v, page: 1 });
         }}
-        searchPlaceholder="Search PO number…"
+        searchPlaceholder="Search PO number or vendor…"
         filters={
-          <FilterSelect
-            aria-label="PO status filter"
-            value={statusFilter}
-            onChange={(v) => list.patch({ extras: { status: v }, page: 1 })}
-            options={PO_STATUS_FILTER}
-            placeholder="Status"
-            className="w-[160px]"
-          />
+          <>
+            <FilterSelect
+              aria-label="PO status filter"
+              value={statusFilter}
+              onChange={(v) => list.patch({ extras: { status: v }, page: 1 })}
+              options={PO_STATUS_FILTER}
+              placeholder="Status"
+              className="w-[160px]"
+            />
+            <FilterSelect
+              aria-label="Order type filter"
+              value={typeFilter}
+              onChange={(v) => list.patch({ extras: { orderType: v }, page: 1 })}
+              options={PO_TYPE_FILTER}
+              placeholder="Type"
+              className="w-[180px]"
+            />
+          </>
         }
         activeFilterChips={activeFilterChips}
         onResetFilters={() =>
           list.patch({
             search: "",
-            extras: { status: "" },
+            extras: { status: "", orderType: "" },
             page: 1,
           })
         }
@@ -195,7 +240,7 @@ export default function PurchaseOrdersPage() {
             <EmptyState
               icon={FileText}
               title="No purchase orders found"
-              description="Adjust search or create a new draft."
+              description="Adjust search or record a new purchase order."
             />
           }
         />

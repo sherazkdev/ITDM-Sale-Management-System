@@ -10,6 +10,7 @@ export class VendorService {
   async create(input: {
     vendorName: string;
     registrationNumber?: string;
+    supplierCode?: string;
     contactPerson?: string;
     phone?: string;
     email?: string;

@@ -37,7 +37,7 @@ export class NonAssetStockController {
         stockCode: body.stockCode,
         itemName: body.itemName,
         itemType: body.itemType,
-        categoryId: BigInt(body.categoryId),
+        categoryId: body.categoryId ? BigInt(body.categoryId) : undefined,
         quantityOnHand: body.quantityOnHand,
         unitOfMeasure: body.unitOfMeasure,
         purchaseOrderId: body.purchaseOrderId ? BigInt(body.purchaseOrderId) : undefined,

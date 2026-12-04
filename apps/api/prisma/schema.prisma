@@ -64,6 +64,12 @@ model Employee {
   department     String? @db.VarChar(128)
   departmentId   BigInt? @map("department_id")
   designation    String? @db.VarChar(128)
+  cnicNumber     String? @unique(map: "employees_cnic_number_key") @map("cnic_number") @db.VarChar(13)
+  officialPhone  String? @map("official_phone") @db.VarChar(64)
+  officialEmail  String? @map("official_email") @db.VarChar(255)
+  personalPhone  String? @map("personal_phone") @db.VarChar(64)
+  personalEmail  String? @map("personal_email") @db.VarChar(255)
+  joiningDate    DateTime? @map("joining_date") @db.Date
   contactNumber  String? @map("contact_number") @db.VarChar(64)
   email          String? @db.VarChar(255)
   isActive       Boolean @default(true) @map("is_active")
@@ -98,12 +104,15 @@ model Vendor {
   phone              String? @db.VarChar(64)
   email              String? @db.VarChar(255)
   address            String? @db.Text
+  /// Phase 03 — supplier code in the organisation's SAP (e.g. "SAP: 23002710" on order documents).
+  supplierCode       String? @map("supplier_code") @db.VarChar(64)
   isActive           Boolean @default(true) @map("is_active")
 
   contracts          Contract[]
   purchaseOrders     PurchaseOrder[]
   maintenanceRecords MaintenanceRecord[]
   softwareLicenses   SoftwareLicense[]
+  maintenanceSchedules MaintenanceSchedule[]
 
   @@map("vendors")
 }
@@ -115,12 +124,15 @@ model Contract {
   startDate      DateTime @map("start_date") @db.Date
   expiryDate     DateTime @map("expiry_date") @db.Date
   contractValue  Decimal? @map("contract_value") @db.Decimal(18, 2)
+  /// Phase 04 — currency of contract_value; null on legacy rows (summary then groups by PO currency).
+  currency       String?  @db.Char(3)
   renewalStatus  String?  @map("renewal_status") @db.VarChar(64)
   documentPath   String?  @map("document_path") @db.VarChar(512)
 
   vendor             Vendor              @relation(fields: [vendorId], references: [vendorId], onDelete: Restrict)
   purchaseOrders     PurchaseOrder[]
   maintenanceRecords MaintenanceRecord[]
+  maintenanceSchedules MaintenanceSchedule[]
 
   @@index([vendorId])
   @@index([expiryDate])
@@ -139,6 +151,20 @@ model PurchaseOrder {
   documentPath    String?  @map("document_path") @db.VarChar(512)
   /// Optional validity/end date for PO expiry alerts — semantics PROPOSED until D04 approved.
   validUntil      DateTime? @map("valid_until") @db.Date
+  /// Phase 03 — "LVO" (< USD 2,000) | "PO" (>= USD 2,000) | null = needs manual FX review (non-USD without rate).
+  orderType           String?   @map("order_type") @db.VarChar(16)
+  /// USD equivalent of total_amount used for classification (USD orders: equal to total).
+  usdEquivalentAmount Decimal?  @map("usd_equivalent_amount") @db.Decimal(18, 2)
+  /// Manually entered FX (1 unit of PO currency = rate USD). Never fetched automatically.
+  fxRateToUsd         Decimal?  @map("fx_rate_to_usd") @db.Decimal(18, 8)
+  fxRateDate          DateTime? @map("fx_rate_date") @db.Date
+  fxRateSource        String?   @map("fx_rate_source") @db.VarChar(255)
+  subject             String?   @db.VarChar(255)
+  quotationReference  String?   @map("quotation_reference") @db.VarChar(128)
+  quotationDate       DateTime? @map("quotation_date") @db.Date
+  deliveryContact     String?   @map("delivery_contact") @db.VarChar(255)
+  deliveryLocation    String?   @map("delivery_location") @db.VarChar(255)
+  termsNotes          String?   @map("terms_notes") @db.Text
 
   vendor             Vendor              @relation(fields: [vendorId], references: [vendorId], onDelete: Restrict)
   contract           Contract?           @relation(fields: [contractId], references: [contractId], onDelete: Restrict)
@@ -148,11 +174,14 @@ model PurchaseOrder {
   budgetTransactions BudgetTransaction[]
   lines              PurchaseOrderLine[]
   nonAssetStockItems NonAssetStockItem[]
+  maintenanceRecords   MaintenanceRecord[]
+  maintenanceSchedules MaintenanceSchedule[]
 
   @@index([vendorId])
   @@index([contractId])
   @@index([status])
   @@index([validUntil])
+  @@index([orderType])
   @@map("purchase_orders")
 }
 
@@ -188,7 +217,8 @@ model Asset {
   assetId         BigInt    @id @default(autoincrement()) @map("asset_id")
   assetCode       String    @unique @map("asset_code") @db.VarChar(64)
   assetName       String    @map("asset_name") @db.VarChar(255)
-  categoryId      BigInt    @map("category_id")
+  /// Legacy optional (Phase 02): client removed Category from active Add Stock UX; historical rows keep their category.
+  categoryId      BigInt?   @map("category_id")
   serialNumber    String?   @map("serial_number") @db.VarChar(128)
   purchaseOrderId BigInt?   @map("purchase_order_id")
   purchaseDate    DateTime? @map("purchase_date") @db.Date
@@ -198,13 +228,14 @@ model Asset {
   currentAssigneeEmployeeId BigInt?   @map("current_assignee_employee_id")
   purchaseOrderLineId       BigInt?   @map("purchase_order_line_id")
 
-  category           AssetCategory       @relation(fields: [categoryId], references: [categoryId], onDelete: Restrict)
+  category           AssetCategory?      @relation(fields: [categoryId], references: [categoryId], onDelete: Restrict)
   purchaseOrder      PurchaseOrder?      @relation(fields: [purchaseOrderId], references: [purchaseOrderId], onDelete: Restrict)
   purchaseOrderLine  PurchaseOrderLine?  @relation(fields: [purchaseOrderLineId], references: [purchaseOrderLineId], onDelete: Restrict)
   currentAssignee    Employee?           @relation("AssetCurrentAssignee", fields: [currentAssigneeEmployeeId], references: [employeeId], onDelete: Restrict)
   assetTransactions  AssetTransaction[]
   maintenanceRecords MaintenanceRecord[]
   movementDocLines   AssetMovementDocumentLine[]
+  statusChanges      AssetStatusChange[]
 
   @@index([categoryId])
   @@index([purchaseOrderId])
@@ -221,7 +252,8 @@ model NonAssetStockItem {
   itemName         String    @map("item_name") @db.VarChar(255)
   /// Client classification (e.g. consumable, cable) — distinct from category tree.
   itemType         String?   @map("item_type") @db.VarChar(64)
-  categoryId       BigInt    @map("category_id")
+  /// Legacy optional (Phase 02).
+  categoryId       BigInt?   @map("category_id")
   quantityOnHand      Decimal @map("quantity_on_hand") @db.Decimal(18, 4)
   /// Usable quantity in store (reduced by issue/write-off; increased by return/replenishment).
   quantityAvailable   Decimal @map("quantity_available") @db.Decimal(18, 4)
@@ -233,7 +265,7 @@ model NonAssetStockItem {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  category      AssetCategory             @relation(fields: [categoryId], references: [categoryId], onDelete: Restrict)
+  category      AssetCategory?            @relation(fields: [categoryId], references: [categoryId], onDelete: Restrict)
   purchaseOrder PurchaseOrder?            @relation(fields: [purchaseOrderId], references: [purchaseOrderId], onDelete: Restrict)
   movements     NonAssetStockMovement[]
 
@@ -297,11 +329,35 @@ model AssetTransaction {
   @@map("asset_transactions")
 }
 
+/// Phase 02 — append-only history of manual asset status changes (Update Status / Dispose Off / Write-Off).
+model AssetStatusChange {
+  statusChangeId    BigInt   @id @default(autoincrement()) @map("status_change_id")
+  assetId           BigInt   @map("asset_id")
+  fromStatus        String   @map("from_status") @db.VarChar(64)
+  toStatus          String   @map("to_status") @db.VarChar(64)
+  reason            String?  @db.Text
+  effectiveDate     DateTime @map("effective_date") @db.Date
+  changedByUserId   BigInt?  @map("changed_by_user_id")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  asset         Asset @relation(fields: [assetId], references: [assetId], onDelete: Restrict)
+  changedByUser User? @relation(fields: [changedByUserId], references: [userId], onDelete: Restrict)
+
+  @@index([assetId, createdAt])
+  @@map("asset_status_changes")
+}
+
 model MaintenanceRecord {
   maintenanceId   BigInt    @id @default(autoincrement()) @map("maintenance_id")
   assetId         BigInt?   @map("asset_id")
   contractId      BigInt?   @map("contract_id")
   vendorId        BigInt?   @map("vendor_id")
+  /// Phase 05 — optional PO link (service/maintenance bought on a PO).
+  purchaseOrderId BigInt?   @map("purchase_order_id")
+  /// Phase 05 — set when the record completes one period of a quarterly schedule.
+  scheduleId      BigInt?   @map("schedule_id")
+  /// Phase 05 — the schedule period (due date) this record completes.
+  scheduleDueDate DateTime? @map("schedule_due_date") @db.Date
   maintenanceType String    @map("maintenance_type") @db.VarChar(128)
   requestDate     DateTime  @map("request_date") @db.Date
   completionDate  DateTime? @map("completion_date") @db.Date
@@ -309,15 +365,53 @@ model MaintenanceRecord {
   status          String    @db.VarChar(64)
   remarks         String?   @db.Text
 
-  asset    Asset?    @relation(fields: [assetId], references: [assetId], onDelete: Restrict)
-  contract Contract? @relation(fields: [contractId], references: [contractId], onDelete: Restrict)
-  vendor   Vendor?   @relation(fields: [vendorId], references: [vendorId], onDelete: Restrict)
+  asset         Asset?               @relation(fields: [assetId], references: [assetId], onDelete: Restrict)
+  contract      Contract?            @relation(fields: [contractId], references: [contractId], onDelete: Restrict)
+  vendor        Vendor?              @relation(fields: [vendorId], references: [vendorId], onDelete: Restrict)
+  purchaseOrder PurchaseOrder?       @relation(fields: [purchaseOrderId], references: [purchaseOrderId], onDelete: Restrict)
+  schedule      MaintenanceSchedule? @relation(fields: [scheduleId], references: [scheduleId], onDelete: Restrict)
 
+  @@unique([scheduleId, scheduleDueDate])
   @@index([assetId])
   @@index([contractId])
   @@index([vendorId])
+  @@index([purchaseOrderId])
   @@index([status])
   @@map("maintenance_records")
+}
+
+/// Phase 05 — recurring (quarterly by default) maintenance attached to a PO and/or contract.
+/// Due dates are anchor + n * interval_months calendar months, clamped to month end (no 90-day drift).
+model MaintenanceSchedule {
+  scheduleId         BigInt    @id @default(autoincrement()) @map("schedule_id")
+  title              String    @db.VarChar(255)
+  purchaseOrderId    BigInt?   @map("purchase_order_id")
+  contractId         BigInt?   @map("contract_id")
+  vendorId           BigInt?   @map("vendor_id")
+  anchorDate         DateTime  @map("anchor_date") @db.Date
+  intervalMonths     Int       @default(3) @map("interval_months")
+  /// Number of periods already completed; next due = anchor + (completedPeriods) * interval.
+  completedPeriods   Int       @default(0) @map("completed_periods")
+  nextDueDate        DateTime  @map("next_due_date") @db.Date
+  lastCompletedDate  DateTime? @map("last_completed_date") @db.Date
+  endDate            DateTime? @map("end_date") @db.Date
+  status             String    @default("ACTIVE") @db.VarChar(16)
+  reminderLeadDays   Int       @default(14) @map("reminder_lead_days")
+  notes              String?   @db.Text
+  createdByUserId    BigInt?   @map("created_by_user_id")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  purchaseOrder PurchaseOrder?      @relation(fields: [purchaseOrderId], references: [purchaseOrderId], onDelete: Restrict)
+  contract      Contract?           @relation(fields: [contractId], references: [contractId], onDelete: Restrict)
+  vendor        Vendor?             @relation(fields: [vendorId], references: [vendorId], onDelete: Restrict)
+  createdByUser User?               @relation(fields: [createdByUserId], references: [userId], onDelete: Restrict)
+  records       MaintenanceRecord[]
+
+  @@index([purchaseOrderId])
+  @@index([contractId])
+  @@index([status, nextDueDate])
+  @@map("maintenance_schedules")
 }
 
 model SoftwareLicense {
@@ -403,6 +497,8 @@ model PurchaseOrderLine {
   lineNumber          Int     @map("line_number")
   description         String  @db.VarChar(512)
   lineType            String  @map("line_type") @db.VarChar(32)
+  /// Phase 03 — unit shown on order documents (e.g. "AU", "EACH").
+  unitOfMeasure       String? @map("unit_of_measure") @db.VarChar(32)
   quantity            Decimal @db.Decimal(18, 4)
   unitPrice           Decimal @map("unit_price") @db.Decimal(18, 2)
   lineSubtotal        Decimal @map("line_subtotal") @db.Decimal(18, 2)
@@ -443,6 +539,8 @@ model User {
   storedDocuments         StoredDocument[]
   nonAssetStockMovements  NonAssetStockMovement[]
   notificationEvents      NotificationEvent[]
+  assetStatusChanges      AssetStatusChange[]
+  maintenanceSchedules    MaintenanceSchedule[]
 
   @@map("users")
 }

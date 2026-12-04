@@ -48,6 +48,7 @@ export class InvoiceService {
       purchaseOrderId: bigint;
       invoiceDate: string;
       invoiceAmount: number;
+      contractId?: bigint | null;
     },
     auditContext: { actorUserId?: bigint; requestId?: string },
   ) {
@@ -56,6 +57,13 @@ export class InvoiceService {
     });
     if (!po) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, "Purchase order not found", 422);
+    }
+    if (input.contractId !== undefined && (input.contractId ?? null) !== (po.contractId ?? null)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        "Contract must match the contract linked to the selected purchase order",
+        422,
+      );
     }
     try {
       const invoice = await this.prisma.invoice.create({
@@ -139,27 +147,79 @@ export class InvoiceService {
         },
       });
 
-      await this.audit.record({
-        actorUserId: auditContext.actorUserId,
-        action: "invoice.post",
-        targetType: "invoice",
-        targetId: String(invoiceId),
-        result: "success",
-        requestId: auditContext.requestId,
-        metadata: {
-          budgetId: String(input.budgetId),
-          commitmentAmountUsd: commitmentAmountUsd?.toString() ?? null,
+      // Phase 04 — over-limit checks are REPORTED (warnings), not blocked: the client has not
+      // approved an override workflow. Posted totals only; drafts never count.
+      const warnings: string[] = [];
+      const postedOnPo = await tx.invoice.aggregate({
+        where: { purchaseOrderId: invoice.purchaseOrderId, postedAt: { not: null } },
+        _sum: { invoiceAmount: true },
+      });
+      const poTotal = toDecimal(invoice.purchaseOrder.totalAmount);
+      const poPosted = toDecimal(postedOnPo._sum.invoiceAmount ?? 0);
+      if (poTotal.greaterThan(0) && poPosted.greaterThan(poTotal)) {
+        warnings.push(
+          `Posted invoices on PO ${invoice.purchaseOrder.poNumber} (${poPosted.toFixed(2)} ${invoice.currency}) exceed the PO total (${poTotal.toFixed(2)}).`,
+        );
+      }
+      if (invoice.purchaseOrder.contractId) {
+        const contract = await tx.contract.findUnique({
+          where: { contractId: invoice.purchaseOrder.contractId },
+        });
+        if (
+          contract?.contractValue &&
+          contract.currency &&
+          contract.currency.toUpperCase() === invoice.currency.toUpperCase()
+        ) {
+          const postedOnContract = await tx.invoice.aggregate({
+            where: {
+              postedAt: { not: null },
+              currency: invoice.currency,
+              purchaseOrder: { contractId: contract.contractId },
+            },
+            _sum: { invoiceAmount: true },
+          });
+          const contractPosted = toDecimal(postedOnContract._sum.invoiceAmount ?? 0);
+          if (contractPosted.greaterThan(toDecimal(contract.contractValue))) {
+            warnings.push(
+              `Posted invoices on contract ${contract.contractNumber} (${contractPosted.toFixed(2)}) exceed the contract value (${toDecimal(contract.contractValue).toFixed(2)}).`,
+            );
+          }
+        }
+      }
+
+      // Written on the transaction client: a rolled-back post never leaves a "success" audit row.
+      await tx.auditLog.create({
+        data: {
+          actorUserId: auditContext.actorUserId,
+          action: "invoice.post",
+          targetType: "invoice",
+          targetId: String(invoiceId),
+          result: "success",
+          requestId: auditContext.requestId,
+          metadata: {
+            budgetId: String(input.budgetId),
+            commitmentAmountUsd: commitmentAmountUsd?.toString() ?? null,
+            warnings,
+          },
         },
       });
 
-      return updated;
+      return { ...updated, warnings };
     });
   }
 
   async getById(invoiceId: bigint) {
     const invoice = await this.prisma.invoice.findUnique({
       where: { invoiceId },
-      include: { purchaseOrder: { include: { vendor: true } }, payments: true },
+      include: {
+        purchaseOrder: {
+          include: {
+            vendor: true,
+            contract: { select: { contractId: true, contractNumber: true, currency: true } },
+          },
+        },
+        payments: true,
+      },
     });
     if (!invoice) {
       throw new AppError(ErrorCodes.NOT_FOUND, "Invoice not found", 404);

@@ -36,6 +36,7 @@ import {
   fetchContract,
   fetchContractPurchaseOrders,
   updateContract,
+  fetchContractFinancialSummary,
   type PurchaseOrderSummary,
 } from "@/lib/api/contracts";
 import { fetchVendors } from "@/lib/api/vendors";
@@ -51,6 +52,7 @@ export default function ContractDetailPage() {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const canManage = hasPermission(PermissionKeys.contractsManage);
+  const canSeeFinancials = hasPermission(PermissionKeys.invoicesRead);
 
   const [editOpen, setEditOpen] = useState(false);
 
@@ -77,6 +79,12 @@ export default function ContractDetailPage() {
     label: v.vendorName,
   }));
 
+  const { data: financials } = useQuery({
+    queryKey: ["contract", id, "financial-summary"],
+    queryFn: () => fetchContractFinancialSummary(id),
+    enabled: !!id && canSeeFinancials,
+  });
+
   const editForm = useForm<UpdateContractInput>({
     resolver: zodResolver(updateContractSchema),
     values: contract
@@ -87,6 +95,7 @@ export default function ContractDetailPage() {
           contractValue:
             contract.contractValue != null ? Number(contract.contractValue) : undefined,
           renewalStatus: contract.renewalStatus ?? "",
+          currency: contract.currency ?? "",
         }
       : undefined,
   });
@@ -188,8 +197,11 @@ export default function ContractDetailPage() {
           </div>
           <p className="text-sm font-medium tabular">
             {contract.contractValue != null
-              ? formatCurrency(Number(contract.contractValue))
+              ? formatCurrency(Number(contract.contractValue), contract.currency ?? "USD")
               : "—"}
+            {contract.contractValue != null && !contract.currency ? (
+              <span className="ml-1 text-xs text-muted-foreground">(currency not set)</span>
+            ) : null}
           </p>
         </div>
       </RecordOverviewCard>
@@ -214,6 +226,86 @@ export default function ContractDetailPage() {
             />
           </dl>
         </SectionCard>
+
+        {canSeeFinancials && financials ? (
+          <SectionCard
+            title="Contract financials"
+            description="Posted invoices consume the contract. Payments change Paid / Outstanding only."
+          >
+            <dl className="grid gap-4 sm:grid-cols-3" data-testid="contract-financials">
+              <DetailField
+                label="Contract value"
+                value={
+                  financials.contractTotal !== null && financials.contractCurrency
+                    ? formatCurrency(Number(financials.contractTotal), financials.contractCurrency)
+                    : "—"
+                }
+              />
+              <DetailField
+                label="Posted invoices"
+                value={
+                  financials.postedInvoiced !== null && financials.contractCurrency
+                    ? formatCurrency(Number(financials.postedInvoiced), financials.contractCurrency)
+                    : "—"
+                }
+              />
+              <DetailField
+                label="Remaining (uninvoiced)"
+                value={
+                  financials.remainingUninvoiced !== null && financials.contractCurrency ? (
+                    <span className={financials.overInvoiced ? "font-semibold text-destructive" : undefined}>
+                      {formatCurrency(Number(financials.remainingUninvoiced), financials.contractCurrency)}
+                      {financials.overInvoiced ? " — over-invoiced" : ""}
+                    </span>
+                  ) : (
+                    "—"
+                  )
+                }
+              />
+              <DetailField
+                label="Paid"
+                value={
+                  financials.paid !== null && financials.contractCurrency
+                    ? formatCurrency(Number(financials.paid), financials.contractCurrency)
+                    : "—"
+                }
+              />
+              <DetailField
+                label="Outstanding (posted − paid)"
+                value={
+                  financials.outstanding !== null && financials.contractCurrency
+                    ? formatCurrency(Number(financials.outstanding), financials.contractCurrency)
+                    : "—"
+                }
+              />
+              <DetailField
+                label="Draft invoices (not counted)"
+                value={
+                  financials.draftInvoiced !== null && financials.contractCurrency
+                    ? formatCurrency(Number(financials.draftInvoiced), financials.contractCurrency)
+                    : "—"
+                }
+              />
+            </dl>
+            {financials.byCurrency.length > 0 && financials.otherCurrencies.length > 0 ? (
+              <ul className="mt-3 text-xs text-muted-foreground">
+                {financials.byCurrency
+                  .filter((b) => financials.otherCurrencies.includes(b.currency))
+                  .map((b) => (
+                    <li key={b.currency}>
+                      {b.currency}: posted {formatCurrency(Number(b.postedInvoiced), b.currency)}, paid{" "}
+                      {formatCurrency(Number(b.paid), b.currency)}
+                    </li>
+                  ))}
+              </ul>
+            ) : null}
+            {financials.notes.map((n) => (
+              <p key={n} className="mt-2 text-xs text-muted-foreground">
+                {n}
+              </p>
+            ))}
+          </SectionCard>
+        ) : null}
 
         <SectionCard title="Related purchase orders">
           <DataTable
@@ -269,6 +361,10 @@ export default function ContractDetailPage() {
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-value">Contract value</Label>
                 <Input id="edit-value" type="number" min={0} step="0.01" {...editForm.register("contractValue")} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="edit-currency">Currency</Label>
+                <Input id="edit-currency" maxLength={3} className="uppercase" placeholder="USD" {...editForm.register("currency")} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-renewal">Renewal status</Label>

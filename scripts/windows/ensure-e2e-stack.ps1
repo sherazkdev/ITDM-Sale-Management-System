@@ -33,7 +33,7 @@ if (-not $apiReady) {
   $saved = @{
     NODE_ENV = $env:NODE_ENV; PORT = $env:PORT; DATABASE_URL = $env:DATABASE_URL
     LOG_LEVEL = $env:LOG_LEVEL; SESSION_SECRET = $env:SESSION_SECRET
-    ITDMS_API_RATE_LIMIT_MAX = $env:ITDMS_API_RATE_LIMIT_MAX
+    ITDMS_API_RATE_LIMIT_MAX = $env:ITDMS_API_RATE_LIMIT_MAX; HOST = $env:HOST
     ITDMS_ISSUANCE_TEMPLATE_PATH = $env:ITDMS_ISSUANCE_TEMPLATE_PATH
     ITDMS_RETURN_TEMPLATE_PATH = $env:ITDMS_RETURN_TEMPLATE_PATH
   }
@@ -42,7 +42,10 @@ if (-not $apiReady) {
   $env:DATABASE_URL = $e2eDb
   $env:LOG_LEVEL = "warn"
   $env:SESSION_SECRET = "e2e-session-secret-min-16-chars"
-  $env:ITDMS_API_RATE_LIMIT_MAX = "5000"
+  # Phase 01 / DEF-007: do not LOWER the dev ceiling (5000 caused the historical 429 cascade).
+  # The API keys limits per session and only honours raised values on loopback + itdms_e2e DBs.
+  $env:HOST = "127.0.0.1"
+  Remove-Item Env:ITDMS_API_RATE_LIMIT_MAX -ErrorAction SilentlyContinue
   $templateRoot = Join-Path $RepoRoot "storage\client-templates"
   if (Test-Path (Join-Path $templateRoot "Issuance.xlsx")) {
     $env:ITDMS_ISSUANCE_TEMPLATE_PATH = Join-Path $templateRoot "Issuance.xlsx"

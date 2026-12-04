@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Wrench } from "lucide-react";
+import { CalendarClock, Plus, Wrench } from "lucide-react";
 
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, type Column } from "@/components/common/DataTable";
@@ -133,6 +133,12 @@ export default function MaintenancePage() {
                 }}
               />
             ) : null}
+            <Button asChild variant="outline" size="md">
+              <Link href="/maintenance/schedules">
+                <CalendarClock className="h-4 w-4" />
+                Quarterly schedules
+              </Link>
+            </Button>
             {hasPermission(PermissionKeys.maintenanceManage) ? (
               <Button asChild size="md">
                 <Link href="/maintenance/new">

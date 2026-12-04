@@ -9,6 +9,8 @@ const IT_STAFF_PERMISSIONS = Object.values(PermissionKeys).filter(
   (k) =>
     k !== PermissionKeys.usersManage &&
     k !== PermissionKeys.rolesManage &&
+    k !== PermissionKeys.employeesPersonalRead &&
+    k !== PermissionKeys.employeesDelete &&
     k !== PermissionKeys.auditRead &&
     k !== PermissionKeys.jobsRun &&
     k !== PermissionKeys.invoicesRead &&
@@ -53,7 +55,9 @@ export async function seedClientApprovedRoles(prisma: PrismaClient): Promise<voi
       (k) =>
         k !== PermissionKeys.financialCorrections &&
         k !== PermissionKeys.usersManage &&
-        k !== PermissionKeys.rolesManage,
+        k !== PermissionKeys.rolesManage &&
+        k !== PermissionKeys.employeesPersonalRead &&
+        k !== PermissionKeys.employeesDelete,
     ),
     ...MANAGER_FINANCE_READ,
   ];

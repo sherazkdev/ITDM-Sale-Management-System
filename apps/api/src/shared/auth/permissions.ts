@@ -2,6 +2,8 @@
 export const PermissionKeys = {
   employeesRead: "employees.read",
   employeesWrite: "employees.write",
+  employeesPersonalRead: "employees.personal.read",
+  employeesDelete: "employees.delete",
   departmentsRead: "departments.read",
   departmentsManage: "departments.manage",
   rolesManage: "roles.manage",

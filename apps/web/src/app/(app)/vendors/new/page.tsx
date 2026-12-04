@@ -44,6 +44,7 @@ export default function NewVendorPage() {
     defaultValues: {
       vendorName: "",
       registrationNumber: "",
+      supplierCode: "",
       contactPerson: "",
       phone: "",
       email: "",
@@ -137,6 +138,13 @@ export default function NewVendorPage() {
                   description="Company registration or tax identifier, if recorded."
                 >
                   <Input id="registrationNumber" {...register("registrationNumber")} />
+                </FormField>
+                <FormField
+                  label="Supplier code"
+                  htmlFor="supplierCode"
+                  description="SAP / supplier code shown on PO and LVO documents (optional)."
+                >
+                  <Input id="supplierCode" {...register("supplierCode")} />
                 </FormField>
                 <FormField label="Contact person" htmlFor="contactPerson" description="Primary vendor liaison.">
                   <Input id="contactPerson" {...register("contactPerson")} />

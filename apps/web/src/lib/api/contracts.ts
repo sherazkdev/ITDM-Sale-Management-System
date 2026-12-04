@@ -9,6 +9,7 @@ export type Contract = {
   startDate: string;
   expiryDate: string;
   contractValue: string | null;
+  currency?: string | null;
   renewalStatus: string | null;
   documentPath: string | null;
   vendor?: { vendorId: string; vendorName: string };
@@ -58,11 +59,53 @@ export function createContract(input: CreateContractInput) {
   };
   if (input.contractValue !== undefined) body.contractValue = input.contractValue;
   if (input.renewalStatus) body.renewalStatus = input.renewalStatus;
+  if (input.currency) body.currency = input.currency.toUpperCase();
   return apiPost<Contract>("/contracts", body);
 }
 
 export function updateContract(id: string, input: UpdateContractInput) {
   const body: Record<string, unknown> = { ...input };
   if (input.vendorId) body.vendorId = input.vendorId;
+  if (input.currency) body.currency = input.currency.toUpperCase();
+  else delete body.currency;
   return apiPatch<Contract>(`/contracts/${id}`, body);
+}
+
+export type ContractFinancialSummary = {
+  contractId: string;
+  contractNumber: string;
+  contractCurrency: string | null;
+  contractTotal: string | null;
+  postedInvoiced: string | null;
+  paid: string | null;
+  outstanding: string | null;
+  draftInvoiced: string | null;
+  remainingUninvoiced: string | null;
+  overInvoiced: boolean;
+  byCurrency: Array<{
+    currency: string;
+    postedInvoiced: string;
+    draftInvoiced: string;
+    paid: string;
+    outstanding: string;
+    postedInvoiceCount: number;
+    draftInvoiceCount: number;
+  }>;
+  otherCurrencies: string[];
+  notes: string[];
+  invoices: Array<{
+    invoiceId: string;
+    invoiceNumber: string;
+    purchaseOrderId: string;
+    poNumber: string;
+    currency: string;
+    invoiceAmount: string;
+    posted: boolean;
+    paymentStatus: string;
+  }>;
+};
+
+/** Phase 04 — posted invoices consume the contract; payments only change paid / outstanding. */
+export function fetchContractFinancialSummary(id: string) {
+  return apiGet<ContractFinancialSummary>(`/contracts/${id}/financial-summary`);
 }

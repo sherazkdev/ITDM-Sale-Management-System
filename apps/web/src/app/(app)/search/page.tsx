@@ -22,7 +22,34 @@ import { downloadDocument } from "@/lib/api/documents";
 import { ApiClientError } from "@/lib/api/client";
 import { PO_SEARCH_SCOPE_NOTE } from "@/lib/domain/export-ui";
 import { formatCurrency, formatDateOnly } from "@/lib/utils";
+import { purchaseOrderStatusLabel } from "@/lib/domain/purchase-order-ui";
 import { toast } from "sonner";
+
+function usdOrDash(v: string | null): string {
+  return v === null ? "—" : formatCurrency(Number(v), "USD");
+}
+
+function orderTypeLabel(
+  orderType: PoSearchResult["purchaseOrder"]["orderType"],
+  basis: PoSearchResult["purchaseOrder"]["classificationBasis"],
+): string {
+  if (orderType === "LVO") return "Low Value Order (LVO)";
+  if (orderType === "PO") return "Standard Purchase Order";
+  return basis === "FX_REQUIRED" ? "Needs manual FX rate to classify" : "Not classified — no saved lines";
+}
+
+function dueStateLabel(state: PoSearchResult["maintenanceSchedules"][number]["dueState"]): string {
+  switch (state) {
+    case "OVERDUE":
+      return "Overdue";
+    case "DUE_SOON":
+      return "Due soon";
+    case "SCHEDULED":
+      return "Scheduled";
+    default:
+      return "Paused / ended";
+  }
+}
 
 function DetailField({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -119,14 +146,14 @@ export default function GlobalSearchPage() {
       ),
     },
     { key: "name", header: "Name", cell: (r) => r.assetName },
-    { key: "status", header: "Status", cell: (r) => r.status },
+    { key: "status", header: "Status", cell: (r) => r.assetStatus },
     ...(canAssetFinancials
       ? [
           {
             key: "price",
             header: "Purchase price",
             cell: (r: PoSearchResult["purchaseOrder"]["assets"][number]) =>
-              r.purchasePrice ? formatCurrency(Number(r.purchasePrice), currency) : "—",
+              r.purchaseCost ? formatCurrency(Number(r.purchaseCost), currency) : "—",
           } as Column<PoSearchResult["purchaseOrder"]["assets"][number]>,
         ]
       : []),
@@ -223,8 +250,17 @@ export default function GlobalSearchPage() {
                 label="Status"
                 value={
                   <Link href={`/purchase-orders/${po.purchaseOrderId}`} className="text-primary hover:underline">
-                    {po.status} — open PO
+                    {purchaseOrderStatusLabel(po.status)} — open PO
                   </Link>
+                }
+              />
+              <DetailField
+                label="Order type"
+                value={
+                  <span data-testid="po-search-order-type">
+                    {orderTypeLabel(po.orderType, po.classificationBasis)}
+                    {po.usdEquivalentAmount ? ` · ${formatCurrency(Number(po.usdEquivalentAmount), "USD")}` : ""}
+                  </span>
                 }
               />
               <DetailField label="PO date" value={formatDateOnly(po.poDate)} />
@@ -339,7 +375,7 @@ export default function GlobalSearchPage() {
                 )}
                 <DataTable
                   columns={[
-                    { key: "date", header: "Date", cell: (r) => r.transactionDate },
+                    { key: "date", header: "Date", cell: (r) => formatDateOnly(r.transactionDate) },
                     { key: "type", header: "Type", cell: (r) => r.transactionType },
                     {
                       key: "asset",
@@ -354,7 +390,7 @@ export default function GlobalSearchPage() {
                     },
                   ]}
                   data={searchQuery.data.movements}
-                  getRowId={(r) => r.assetTransactionId}
+                  getRowId={(r) => r.transactionId}
                   empty={
                     <p className="text-sm text-muted-foreground p-4">No movement history for PO assets.</p>
                   }
@@ -363,24 +399,47 @@ export default function GlobalSearchPage() {
             </TabsContent>
 
             <TabsContent value="maintenance">
-              <SectionCard title="Maintenance">
+              <SectionCard title="Quarterly maintenance schedules">
+                <DataTable
+                  columns={[
+                    {
+                      key: "title",
+                      header: "Schedule",
+                      cell: (r) => (
+                        <Link href={`/maintenance/schedules/${r.scheduleId}`} className="text-primary hover:underline">
+                          {r.title}
+                        </Link>
+                      ),
+                    },
+                    { key: "every", header: "Every", cell: (r) => `${r.intervalMonths} month(s)` },
+                    { key: "next", header: "Next due", cell: (r) => formatDateOnly(r.nextDueDate) },
+                    { key: "last", header: "Last completed", cell: (r) => formatDateOnly(r.lastCompletedDate, "—") },
+                    { key: "state", header: "State", cell: (r) => dueStateLabel(r.dueState) },
+                  ]}
+                  data={searchQuery.data.maintenanceSchedules ?? []}
+                  getRowId={(r) => r.scheduleId}
+                  empty={<p className="text-sm text-muted-foreground p-4">No maintenance schedules on this PO or its contract.</p>}
+                />
+              </SectionCard>
+              <SectionCard title="Maintenance records">
                 <DataTable
                   columns={[
                     {
                       key: "id",
                       header: "Record",
                       cell: (r) => (
-                        <Link href={`/maintenance/${r.maintenanceRecordId}`} className="text-primary hover:underline">
+                        <Link href={`/maintenance/${r.maintenanceId}`} className="text-primary hover:underline">
                           {r.maintenanceType}
                         </Link>
                       ),
                     },
+                    { key: "asset", header: "Asset", cell: (r) => r.asset?.assetCode ?? "—" },
                     { key: "status", header: "Status", cell: (r) => r.status },
-                    { key: "scheduled", header: "Scheduled", cell: (r) => r.scheduledDate ?? "—" },
-                    { key: "completed", header: "Completed", cell: (r) => r.completedDate ?? "—" },
+                    { key: "requested", header: "Requested", cell: (r) => formatDateOnly(r.requestDate) },
+                    { key: "completed", header: "Completed", cell: (r) => formatDateOnly(r.completionDate, "—") },
                   ]}
                   data={searchQuery.data.maintenance}
-                  getRowId={(r) => r.maintenanceRecordId}
+                  getRowId={(r) => r.maintenanceId}
                   empty={<p className="text-sm text-muted-foreground p-4">No maintenance records linked.</p>}
                 />
               </SectionCard>
@@ -451,7 +510,7 @@ export default function GlobalSearchPage() {
 
             {canBudgets && (
               <TabsContent value="budget">
-                <SectionCard title="Budget (provisional)">
+                <SectionCard title="Budget">
                   <BudgetProvisionalNotice message={searchQuery.data.budget.semanticsNote} />
                   <div className="mt-4">
                     <DataTable
@@ -464,14 +523,23 @@ export default function GlobalSearchPage() {
                           cell: (r) => formatCurrency(Number(r.allocatedAmount), r.currency),
                         },
                         {
-                          key: "ledger",
-                          header: "Ledger total",
-                          cell: (r) => formatCurrency(Number(r.ledgerTotal), r.currency),
+                          key: "thisPo",
+                          header: "This PO posted / paid (USD)",
+                          cell: (r) =>
+                            `${usdOrDash(r.thisPoCommittedUsd)} / ${usdOrDash(r.thisPoPaidUsd)}`,
+                        },
+                        {
+                          key: "utilized",
+                          header: "Allocation utilized (USD)",
+                          cell: (r) => usdOrDash(r.allocationUtilizedUsd),
                         },
                         {
                           key: "rem",
-                          header: "Remaining (provisional)",
-                          cell: (r) => formatCurrency(Number(r.remainingProvisional), r.currency),
+                          header: "Allocation remaining (USD)",
+                          cell: (r) =>
+                            r.allocationRemainingUsd === null
+                              ? "Provisional — FX pending"
+                              : usdOrDash(r.allocationRemainingUsd),
                         },
                       ]}
                       data={searchQuery.data.budget.allocations}

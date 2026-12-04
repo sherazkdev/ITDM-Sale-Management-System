@@ -35,6 +35,7 @@ export default function NewEmployeePage() {
   const router = useRouter();
   const { hasPermission } = useAuth();
   const canWrite = hasPermission(PermissionKeys.employeesWrite);
+  const canReadPersonal = hasPermission(PermissionKeys.employeesPersonalRead);
 
   const {
     register,
@@ -50,8 +51,12 @@ export default function NewEmployeePage() {
       fullName: "",
       departmentId: "",
       designation: "",
-      contactNumber: "",
-      email: "",
+      cnicNumber: "",
+      officialPhone: "",
+      officialEmail: "",
+      personalPhone: "",
+      personalEmail: "",
+      joiningDate: "",
     },
   });
 
@@ -198,27 +203,90 @@ export default function NewEmployeePage() {
                 <Input id="designation" {...register("designation")} />
               </FormField>
               <FormField
-                label="Contact number"
-                htmlFor="contactNumber"
+                label="Official phone"
+                htmlFor="officialPhone"
                 description="Work phone or extension, if applicable."
               >
-                <Input id="contactNumber" {...register("contactNumber")} />
+                <Input id="officialPhone" {...register("officialPhone")} />
               </FormField>
               <FormField
-                label="Email"
-                htmlFor="email"
+                label="Official email"
+                htmlFor="officialEmail"
                 description="Enter a valid work email address if applicable."
                 error={
-                  (touchedFields.email || isSubmitted) && errors.email ? errors.email.message : undefined
+                  (touchedFields.officialEmail || isSubmitted) && errors.officialEmail
+                    ? errors.officialEmail.message
+                    : undefined
                 }
               >
                 <Input
-                  id="email"
+                  id="officialEmail"
                   type="email"
-                  error={!!errors.email && (touchedFields.email || isSubmitted)}
-                  {...register("email")}
+                  error={!!errors.officialEmail && (touchedFields.officialEmail || isSubmitted)}
+                  {...register("officialEmail")}
                 />
               </FormField>
+              <FormField
+                label="Joining date"
+                htmlFor="joiningDate"
+                description="Optional; stored as a calendar date without a time zone."
+                error={
+                  (touchedFields.joiningDate || isSubmitted) && errors.joiningDate
+                    ? errors.joiningDate.message
+                    : undefined
+                }
+              >
+                <Input
+                  id="joiningDate"
+                  type="date"
+                  error={!!errors.joiningDate && (touchedFields.joiningDate || isSubmitted)}
+                  {...register("joiningDate")}
+                />
+              </FormField>
+              {canReadPersonal ? (
+                <>
+                  <FormField
+                    label="CNIC"
+                    htmlFor="cnicNumber"
+                    description="Enter 13 digits; spaces or hyphens are accepted."
+                    error={
+                      (touchedFields.cnicNumber || isSubmitted) && errors.cnicNumber
+                        ? errors.cnicNumber.message
+                        : undefined
+                    }
+                  >
+                    <Input
+                      id="cnicNumber"
+                      placeholder="12345-1234567-1"
+                      error={!!errors.cnicNumber && (touchedFields.cnicNumber || isSubmitted)}
+                      {...register("cnicNumber")}
+                    />
+                  </FormField>
+                  <FormField
+                    label="Personal phone"
+                    htmlFor="personalPhone"
+                    description="Visible only to users with employee personal-data permission."
+                  >
+                    <Input id="personalPhone" {...register("personalPhone")} />
+                  </FormField>
+                  <FormField
+                    label="Personal email"
+                    htmlFor="personalEmail"
+                    error={
+                      (touchedFields.personalEmail || isSubmitted) && errors.personalEmail
+                        ? errors.personalEmail.message
+                        : undefined
+                    }
+                  >
+                    <Input
+                      id="personalEmail"
+                      type="email"
+                      error={!!errors.personalEmail && (touchedFields.personalEmail || isSubmitted)}
+                      {...register("personalEmail")}
+                    />
+                  </FormField>
+                </>
+              ) : null}
             </CardContent>
           </Card>
 

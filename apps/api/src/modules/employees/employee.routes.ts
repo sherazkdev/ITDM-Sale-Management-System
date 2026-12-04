@@ -14,6 +14,12 @@ export function createEmployeeRouter(deps: {
   const authenticate = createAuthenticate(deps.authService);
 
   router.use(authenticate);
+  router.get("/lookup", requirePermission(PermissionKeys.employeesRead), deps.employeeController.lookup);
+  router.get(
+    "/:id/deletion-check",
+    deps.employeeController.deletionCheck,
+  );
+  router.delete("/:id", deps.employeeController.remove);
   router.get("/", requirePermission(PermissionKeys.employeesRead), deps.employeeController.list);
   router.post(
     "/",

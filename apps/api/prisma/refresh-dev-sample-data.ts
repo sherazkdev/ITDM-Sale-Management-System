@@ -176,6 +176,8 @@ async function seedReferenceData() {
         department,
         departmentId,
         designation: e.designation,
+        officialPhone: e.contactNumber,
+        officialEmail: e.email,
         contactNumber: e.contactNumber,
         email: e.email,
         isActive: true,

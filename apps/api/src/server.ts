@@ -9,6 +9,7 @@ import {
   bootstrapOfficialTemplates,
   bootstrapOfficialTemplatesPreEnv,
 } from "./shared/bootstrap/official-templates-bootstrap.js";
+import { startScheduledJobs } from "./shared/jobs/scheduled-jobs.js";
 
 export function buildApplication() {
   const env = loadEnv();
@@ -26,7 +27,7 @@ export async function startServer(): Promise<Server> {
   await bootstrapOfficialTemplatesPreEnv(bootstrapLogger);
   resetEnvCache();
 
-  const { app, env, logger, prisma } = buildApplication();
+  const { app, env, logger, prisma, controllers } = buildApplication();
   await bootstrapOfficialTemplates(env, logger);
   await prisma.$connect();
 
@@ -34,8 +35,19 @@ export async function startServer(): Promise<Server> {
     logger.info({ host: env.HOST, port: env.PORT, nodeEnv: env.NODE_ENV }, "ITDMS API listening");
   });
 
+  const scheduler = startScheduledJobs({
+    prisma,
+    env,
+    logger,
+    jobs: [
+      { name: "expiry", run: (asOf) => controllers.notificationService.runExpiryScan(asOf) },
+      { name: "maintenance", run: (asOf) => controllers.maintenanceScheduleService.runReminderScan(asOf) },
+    ],
+  });
+
   const shutdown = (signal: string) => {
     logger.info({ signal }, "Shutting down gracefully");
+    scheduler.stop();
     server.close(() => {
       void disconnectPrisma()
         .then(() => {

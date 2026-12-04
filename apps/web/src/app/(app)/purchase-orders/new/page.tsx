@@ -2,25 +2,23 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, Controller, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, ShoppingCart } from "lucide-react";
+import { ArrowLeft, Plus, ShoppingCart, Trash2, FileText, Landmark } from "lucide-react";
 
 import { PageHeader } from "@/components/common/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { FORM_HINTS } from "@/lib/form-field-hints";
 import { FormField } from "@/components/forms/FormField";
 import { fieldErrorMessage, fieldHasError } from "@/lib/forms/field-error";
 import { SearchableSelect } from "@/components/forms/SearchableSelect";
 import { useUnsavedChangesWarning } from "@/lib/hooks/use-unsaved-changes-warning";
-import {
-  CreateFormActions,
-  CreateFormLayout,
-} from "@/components/crud/CreateFormLayout";
+import { CreateFormActions, CreateFormLayout } from "@/components/crud/CreateFormLayout";
 import {
   CreateFormPreviewCard,
   CreateFormTips,
@@ -36,6 +34,23 @@ import {
   type CreatePurchaseOrderInput,
 } from "@/lib/validators/purchase-order";
 import { ApiClientError } from "@/lib/api/client";
+import { PO_AUTO_APPROVAL_MESSAGE, ORDER_TYPE_RULE_NOTE } from "@/lib/domain/purchase-order-ui";
+import {
+  centsToAmount,
+  lineTotalCents,
+  orderTypeDisplay,
+  previewOrderClassification,
+} from "@/lib/domain/po-classification";
+import { formatCurrency } from "@/lib/utils";
+
+const LINE_TYPES = [
+  { value: "goods", label: "Goods" },
+  { value: "service", label: "Service" },
+  { value: "license", label: "Licence / subscription" },
+  { value: "charge", label: "Charge (freight, installation…)" },
+] as const;
+
+const EMPTY_LINE = { description: "", lineType: "goods", unitOfMeasure: "", quantity: 1, unitPrice: 0 };
 
 export default function NewPurchaseOrderPage() {
   const router = useRouter();
@@ -76,15 +91,34 @@ export default function NewPurchaseOrderPage() {
       poDate: "",
       currency: "USD",
       validUntil: "",
+      subject: "",
+      quotationReference: "",
+      quotationDate: "",
+      deliveryContact: "",
+      deliveryLocation: "",
+      termsNotes: "",
+      fxRateToUsd: "",
+      fxRateDate: "",
+      fxRateSource: "",
+      lines: [],
     },
   });
+
+  const { fields, append, remove } = useFieldArray({ control, name: "lines" });
 
   useUnsavedChangesWarning(isDirty);
 
   const preview = watch();
   const vendorId = preview.vendorId;
-  const vendorName =
-    vendorOptions.find((v) => v.value === preview.vendorId)?.label ?? "Vendor";
+  const vendorName = vendorOptions.find((v) => v.value === preview.vendorId)?.label ?? "Vendor";
+  const currency = (preview.currency || "USD").toUpperCase();
+  const isUsd = currency === "USD";
+  const lines = preview.lines ?? [];
+  const classification = previewOrderClassification({
+    lines,
+    currency,
+    fxRateToUsd: preview.fxRateToUsd,
+  });
 
   const { data: contractPage } = useQuery({
     queryKey: ["contracts", "vendor", vendorId],
@@ -100,7 +134,9 @@ export default function NewPurchaseOrderPage() {
   const mutation = useMutation({
     mutationFn: createPurchaseOrderDraft,
     onSuccess: (po: PurchaseOrder) => {
-      toast.success("Purchase order created (approved)");
+      toast.success(
+        po.orderType ? `${po.orderType} ${po.poNumber} recorded` : `Order ${po.poNumber} recorded`,
+      );
       router.push(`/purchase-orders/${po.purchaseOrderId}`);
     },
     onError: (err) => {
@@ -108,16 +144,22 @@ export default function NewPurchaseOrderPage() {
     },
   });
 
+  // Header fields are flat; `lines` has nested touched state that the flat helper does not model.
+  const touched = touchedFields as Partial<Record<keyof CreatePurchaseOrderInput, boolean>>;
+
+  const lineError = (index: number, key: "description" | "quantity" | "unitPrice") =>
+    errors.lines?.[index]?.[key]?.message;
+
   if (!canManage) {
     return (
       <div className="flex flex-col gap-6">
         <PageHeader
           variant="standard"
           title="New purchase order"
-          description="Create a purchase order. It is saved as Approved automatically."
+          description="Record a PO or LVO that was approved outside ITDMS."
         />
         <Card className="p-6 text-sm text-muted-foreground">
-          You need the purchaseOrders.manage permission to create drafts.{" "}
+          You need the purchaseOrders.manage permission to record purchase orders.{" "}
           <Link href="/purchase-orders" className="text-primary hover:underline">
             Back to list
           </Link>
@@ -128,9 +170,10 @@ export default function NewPurchaseOrderPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader variant="standard"
+      <PageHeader
+        variant="standard"
         title="New purchase order"
-        description="Create a purchase order. It is saved as Approved automatically."
+        description="Record a PO or LVO that was approved outside ITDMS (SAP / manual). The order type is set from the line total."
         breadcrumbs={[{ label: "Purchase orders", href: "/purchase-orders" }, { label: "New" }]}
         actions={
           <Button variant="outline" size="md" asChild>
@@ -145,22 +188,32 @@ export default function NewPurchaseOrderPage() {
       <CreateFormLayout
         aside={
           <>
-            <CreateFormValidationCard
-              requiredFields={["PO number", "Vendor", "PO date", "Currency"]}
-            />
-            <CreateFormTips
-              tips={[
-                "Draft POs can receive line items on the detail page.",
-                "Workflow actions remain policy-gated after creation.",
-              ]}
-            />
-            <CreateFormPreviewCard title="Draft preview">
+            <CreateFormValidationCard requiredFields={["PO number", "Vendor", "PO date", "Currency"]} />
+            <CreateFormPreviewCard title="Order preview">
               <p className="font-medium truncate">{preview.poNumber || "PO number"}</p>
               <p className="text-xs text-muted-foreground truncate">{vendorName}</p>
               <p className="text-xs text-muted-foreground">
-                {preview.poDate || "PO date"} · {preview.currency || "USD"}
+                {preview.poDate || "PO date"} · {currency}
+              </p>
+              <p className="mt-2 text-sm font-semibold tabular" data-testid="po-new-total">
+                Total {formatCurrency(centsToAmount(classification.totalCents), currency)}
+              </p>
+              {classification.usdCents !== null && !isUsd ? (
+                <p className="text-xs text-muted-foreground tabular">
+                  ≈ {formatCurrency(centsToAmount(classification.usdCents), "USD")} at the manual rate
+                </p>
+              ) : null}
+              <p className="mt-1 text-sm" data-testid="po-new-order-type">
+                {orderTypeDisplay(classification.orderType, classification.basis)}
               </p>
             </CreateFormPreviewCard>
+            <CreateFormTips
+              tips={[
+                ORDER_TYPE_RULE_NOTE,
+                PO_AUTO_APPROVAL_MESSAGE,
+                "Lines can also be added later on the order page. Charges and discounts are entered as lines.",
+              ]}
+            />
           </>
         }
       >
@@ -184,11 +237,11 @@ export default function NewPurchaseOrderPage() {
                 htmlFor="poNumber"
                 required
                 description={FORM_HINTS.poNumber}
-                error={fieldErrorMessage("poNumber", touchedFields, isSubmitted, errors)}
+                error={fieldErrorMessage("poNumber", touched, isSubmitted, errors)}
               >
                 <Input
                   id="poNumber"
-                  error={fieldHasError("poNumber", touchedFields, isSubmitted, errors)}
+                  error={fieldHasError("poNumber", touched, isSubmitted, errors)}
                   {...register("poNumber")}
                 />
               </FormField>
@@ -198,8 +251,8 @@ export default function NewPurchaseOrderPage() {
                 label="Vendor"
                 htmlFor="vendorId"
                 required
-                description="Approved supplier this PO is issued against."
-                error={fieldErrorMessage("vendorId", touchedFields, isSubmitted, errors)}
+                description="Supplier the order is issued to."
+                error={fieldErrorMessage("vendorId", touched, isSubmitted, errors)}
               >
                 <Controller
                   control={control}
@@ -221,7 +274,7 @@ export default function NewPurchaseOrderPage() {
                 className="md:col-span-2"
                 label="Contract"
                 htmlFor="contractId"
-                description="Link an active vendor contract when the PO is covered by one."
+                description="Link the vendor contract when the order is covered by one. Invoices inherit this contract."
               >
                 <Controller
                   control={control}
@@ -244,13 +297,13 @@ export default function NewPurchaseOrderPage() {
                 label="PO date"
                 htmlFor="poDate"
                 required
-                description="Document date printed on the purchase order."
-                error={fieldErrorMessage("poDate", touchedFields, isSubmitted, errors)}
+                description="Document date printed on the order."
+                error={fieldErrorMessage("poDate", touched, isSubmitted, errors)}
               >
                 <Input
                   id="poDate"
                   type="date"
-                  error={fieldHasError("poDate", touchedFields, isSubmitted, errors)}
+                  error={fieldHasError("poDate", touched, isSubmitted, errors)}
                   {...register("poDate")}
                 />
               </FormField>
@@ -258,14 +311,14 @@ export default function NewPurchaseOrderPage() {
                 label="Currency"
                 htmlFor="currency"
                 required
-                description="Three-letter ISO code for PO amounts (default USD)."
-                error={fieldErrorMessage("currency", touchedFields, isSubmitted, errors)}
+                description="Three-letter ISO code (USD, PKR, EUR…)."
+                error={fieldErrorMessage("currency", touched, isSubmitted, errors)}
               >
                 <Input
                   id="currency"
                   maxLength={3}
                   className="uppercase"
-                  error={fieldHasError("currency", touchedFields, isSubmitted, errors)}
+                  error={fieldHasError("currency", touched, isSubmitted, errors)}
                   {...register("currency")}
                 />
               </FormField>
@@ -273,9 +326,181 @@ export default function NewPurchaseOrderPage() {
                 className="md:col-span-2"
                 label="Valid until"
                 htmlFor="validUntil"
-                description="Last date vendors may fulfill this PO (optional)."
+                description="Last date the vendor may fulfil this order (optional). Drives expiry reminders."
               >
                 <Input id="validUntil" type="date" {...register("validUntil")} />
+              </FormField>
+            </CardContent>
+          </Card>
+
+          {!isUsd ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Landmark className="h-4 w-4 text-primary" />
+                  Manual exchange rate ({currency} → USD)
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <p className="md:col-span-3 text-xs text-muted-foreground">
+                  ITDMS never fetches or assumes an exchange rate. Without a documented rate the order is saved
+                  as &ldquo;needs FX rate&rdquo; and cannot be classified as LVO or PO.
+                </p>
+                <FormField
+                  label={`1 ${currency} = ? USD`}
+                  htmlFor="fxRateToUsd"
+                  error={errors.fxRateToUsd?.message}
+                >
+                  <Input id="fxRateToUsd" inputMode="decimal" placeholder="e.g. 0.0036" {...register("fxRateToUsd")} />
+                </FormField>
+                <FormField label="Rate date" htmlFor="fxRateDate" error={errors.fxRateDate?.message}>
+                  <Input id="fxRateDate" type="date" {...register("fxRateDate")} />
+                </FormField>
+                <FormField label="Rate source" htmlFor="fxRateSource" error={errors.fxRateSource?.message}>
+                  <Input id="fxRateSource" placeholder="e.g. Finance memo / bank rate" {...register("fxRateSource")} />
+                </FormField>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          <Card>
+            <CardHeader className="flex-row items-center justify-between space-y-0">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <ShoppingCart className="h-4 w-4 text-primary" />
+                Order lines
+              </CardTitle>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => append({ ...EMPTY_LINE })}
+                data-testid="po-new-add-line"
+              >
+                <Plus className="h-4 w-4" />
+                Add line
+              </Button>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              {fields.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No lines yet. Add lines now to classify the order on save, or add them later on the order page.
+                </p>
+              ) : null}
+              {fields.map((field, index) => {
+                const l = lines[index];
+                const subtotal = l ? lineTotalCents(l.quantity, l.unitPrice) : 0;
+                return (
+                  <div
+                    key={field.id}
+                    className="grid grid-cols-2 gap-3 rounded-md border border-border p-3 md:grid-cols-12"
+                    data-testid={`po-new-line-${index + 1}`}
+                  >
+                    <div className="col-span-2 md:col-span-4">
+                      <label className="text-xs font-medium text-muted-foreground" htmlFor={`line-${index}-description`}>
+                        Line {index + 1} description
+                      </label>
+                      <Input id={`line-${index}-description`} {...register(`lines.${index}.description`)} />
+                      {lineError(index, "description") ? (
+                        <p className="mt-1 text-xs text-destructive">{lineError(index, "description")}</p>
+                      ) : null}
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-xs font-medium text-muted-foreground" htmlFor={`line-${index}-type`}>
+                        Type
+                      </label>
+                      <NativeSelect id={`line-${index}-type`} {...register(`lines.${index}.lineType`)}>
+                        {LINE_TYPES.map((t) => (
+                          <option key={t.value} value={t.value}>
+                            {t.label}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                    <div className="md:col-span-1">
+                      <label className="text-xs font-medium text-muted-foreground" htmlFor={`line-${index}-uom`}>
+                        Unit
+                      </label>
+                      <Input id={`line-${index}-uom`} placeholder="EA" {...register(`lines.${index}.unitOfMeasure`)} />
+                    </div>
+                    <div className="md:col-span-1">
+                      <label className="text-xs font-medium text-muted-foreground" htmlFor={`line-${index}-qty`}>
+                        Qty
+                      </label>
+                      <Input id={`line-${index}-qty`} inputMode="decimal" {...register(`lines.${index}.quantity`)} />
+                      {lineError(index, "quantity") ? (
+                        <p className="mt-1 text-xs text-destructive">{lineError(index, "quantity")}</p>
+                      ) : null}
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-xs font-medium text-muted-foreground" htmlFor={`line-${index}-price`}>
+                        Unit price ({currency})
+                      </label>
+                      <Input id={`line-${index}-price`} inputMode="decimal" {...register(`lines.${index}.unitPrice`)} />
+                      {lineError(index, "unitPrice") ? (
+                        <p className="mt-1 text-xs text-destructive">{lineError(index, "unitPrice")}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex items-end justify-between gap-2 md:col-span-2">
+                      <div className="text-sm tabular">
+                        <span className="block text-xs text-muted-foreground">Line total</span>
+                        {formatCurrency(centsToAmount(subtotal), currency)}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Remove line ${index + 1}`}
+                        onClick={() => remove(index)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+              {fields.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-end gap-4 border-t border-border pt-3 text-sm">
+                  <span className="text-muted-foreground">
+                    {orderTypeDisplay(classification.orderType, classification.basis)}
+                  </span>
+                  <span className="font-semibold tabular">
+                    Order total {formatCurrency(centsToAmount(classification.totalCents), currency)}
+                  </span>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <FileText className="h-4 w-4 text-primary" />
+                Document details (optional)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <FormField className="md:col-span-2" label="Subject" htmlFor="subject">
+                <Input id="subject" {...register("subject")} />
+              </FormField>
+              <FormField label="Quotation reference" htmlFor="quotationReference">
+                <Input id="quotationReference" {...register("quotationReference")} />
+              </FormField>
+              <FormField label="Quotation date" htmlFor="quotationDate">
+                <Input id="quotationDate" type="date" {...register("quotationDate")} />
+              </FormField>
+              <FormField label="Delivery contact" htmlFor="deliveryContact">
+                <Input id="deliveryContact" {...register("deliveryContact")} />
+              </FormField>
+              <FormField label="Delivery location" htmlFor="deliveryLocation">
+                <Input id="deliveryLocation" {...register("deliveryLocation")} />
+              </FormField>
+              <FormField className="md:col-span-2" label="Terms / notes" htmlFor="termsNotes">
+                <textarea
+                  id="termsNotes"
+                  rows={3}
+                  className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm"
+                  {...register("termsNotes")}
+                />
               </FormField>
             </CardContent>
           </Card>
@@ -285,7 +510,7 @@ export default function NewPurchaseOrderPage() {
               <Link href="/purchase-orders">Cancel</Link>
             </Button>
             <Button type="submit" size="md" loading={mutation.isPending}>
-              Create draft
+              Create purchase order
             </Button>
           </CreateFormActions>
         </form>

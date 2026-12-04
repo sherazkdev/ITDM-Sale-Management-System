@@ -1,19 +1,9 @@
-import type { PrismaClient } from "@prisma/client";
-import type { PaginationQuery } from "../../shared/http/pagination.schema.js";
-import { resolveListOrderBy } from "../../shared/http/list-sort.js";
+import type { Prisma, PrismaClient } from "@prisma/client";
 
 export class EmployeeRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  create(data: {
-    employeeNumber: string;
-    fullName: string;
-    department?: string;
-    departmentId?: bigint | null;
-    designation?: string;
-    contactNumber?: string;
-    email?: string;
-  }) {
+  create(data: Prisma.EmployeeUncheckedCreateInput) {
     return this.prisma.employee.create({ data: { ...data, isActive: true } });
   }
 
@@ -21,7 +11,17 @@ export class EmployeeRepository {
     return this.prisma.employee.findUnique({ where: { employeeId } });
   }
 
-  update(employeeId: bigint, data: Record<string, unknown>) {
+  findByEmployeeNumber(employeeNumber: string) {
+    return this.prisma.employee.findFirst({
+      where: { employeeNumber: { equals: employeeNumber, mode: "insensitive" } },
+    });
+  }
+
+  findByCnicNumber(cnicNumber: string) {
+    return this.prisma.employee.findUnique({ where: { cnicNumber } });
+  }
+
+  update(employeeId: bigint, data: Prisma.EmployeeUpdateInput) {
     return this.prisma.employee.update({ where: { employeeId }, data });
   }
 
@@ -32,35 +32,23 @@ export class EmployeeRepository {
     });
   }
 
-  async list(
-    query: PaginationQuery,
-    filters: { search?: string; isActive?: boolean; departmentId?: bigint },
-  ) {
-    const where = {
-      ...(filters.departmentId ? { departmentId: filters.departmentId } : {}),
-      ...(filters.isActive === undefined ? {} : { isActive: filters.isActive }),
-      ...(filters.search
-        ? {
-            OR: [
-              { fullName: { contains: filters.search, mode: "insensitive" as const } },
-              { employeeNumber: { contains: filters.search, mode: "insensitive" as const } },
-            ],
-          }
-        : {}),
-    };
-    const [items, total] = await Promise.all([
-      this.prisma.employee.findMany({
-        where,
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-        orderBy: resolveListOrderBy(
-          ["employeeNumber", "fullName", "department", "employeeId"],
-          query,
-          { employeeNumber: "asc" },
-        ),
-      }),
-      this.prisma.employee.count({ where }),
-    ]);
-    return { items, total };
+  lookup(search: string) {
+    return this.prisma.employee.findMany({
+      where: {
+        isActive: true,
+        OR: [
+          { employeeNumber: { contains: search, mode: "insensitive" } },
+          { fullName: { contains: search, mode: "insensitive" } },
+        ],
+      },
+      select: {
+        employeeId: true,
+        employeeNumber: true,
+        fullName: true,
+        department: true,
+      },
+      orderBy: [{ employeeNumber: "asc" }],
+      take: 20,
+    });
   }
 }

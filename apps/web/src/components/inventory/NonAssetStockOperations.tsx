@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { SectionCard } from "@/components/common/SectionCard";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { FormField } from "@/components/forms/FormField";
-import { SearchableSelect } from "@/components/forms/SearchableSelect";
+import { EmployeeSearchSelect } from "@/components/forms/EmployeeSearchSelect";
 import { ConfirmDialog } from "@/components/crud/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +21,6 @@ import {
   type NonAssetStockItem,
   type NonAssetStockMovement,
 } from "@/lib/api/non-asset-stock";
-import { fetchEmployees } from "@/lib/api/employees";
 import { ApiClientError } from "@/lib/api/client";
 
 type ActionKind = "issue" | "return" | "replenish" | "writeOff" | null;
@@ -43,12 +42,6 @@ export function NonAssetStockOperations({ item, canManage }: { item: NonAssetSto
   const movementsQuery = useQuery({
     queryKey: ["non-asset-stock", item.stockItemId, "movements"],
     queryFn: () => fetchNonAssetStockMovements(item.stockItemId),
-  });
-
-  const employeesQuery = useQuery({
-    queryKey: ["employees", "select", "non-asset-stock"],
-    queryFn: () => fetchEmployees({ page: 1, pageSize: 200, isActive: true }),
-    enabled: canManage && (action === "issue" || action === "return"),
   });
 
   const { register, handleSubmit, control, reset, watch } = useForm<MovementForm>({ defaultValues: EMPTY });
@@ -80,12 +73,6 @@ export function NonAssetStockOperations({ item, canManage }: { item: NonAssetSto
     },
     onError: (err) => toast.error(err instanceof ApiClientError ? err.message : "Movement failed"),
   });
-
-  const employeeOptions = (employeesQuery.data?.data ?? []).map((e) => ({
-    value: e.employeeId,
-    label: `${e.fullName} (${e.employeeNumber})`,
-    hint: e.department ?? undefined,
-  }));
 
   const columns: Column<NonAssetStockMovement>[] = [
     { key: "type", header: "Type", cell: (r) => r.movementType.replace(/_/g, " ") },
@@ -147,11 +134,10 @@ export function NonAssetStockOperations({ item, canManage }: { item: NonAssetSto
                       control={control}
                       name="employeeId"
                       render={({ field }) => (
-                        <SearchableSelect
-                          aria-label="Employee"
+                        <EmployeeSearchSelect
+                          ariaLabel="Employee"
                           value={field.value}
                           onChange={field.onChange}
-                          options={[{ value: "", label: "None" }, ...employeeOptions]}
                           placeholder="Search employees…"
                         />
                       )}

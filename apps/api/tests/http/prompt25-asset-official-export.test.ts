@@ -31,15 +31,22 @@ describe("Prompt #25 — official issuance/return XLSX", () => {
       })
       .expect(201);
 
+    const category = await request(app)
+      .post("/api/v1/asset-categories")
+      .set(sessionRequestHeaders(cookie))
+      .send({
+        categoryName: `Template-${ts}`,
+        description: "Isolated official-template export fixture",
+      })
+      .expect(201);
+
     const asset = await request(app)
       .post("/api/v1/assets")
       .set(sessionRequestHeaders(cookie))
       .send({
         assetCode: `AST-${ts}`,
         assetName: "Test Laptop",
-        categoryId: (
-          await request(app).get("/api/v1/asset-categories?pageSize=1").set(sessionRequestHeaders(cookie))
-        ).body.data[0].categoryId,
+        categoryId: category.body.data.categoryId,
         currentLocation: "HQ",
       })
       .expect(201);

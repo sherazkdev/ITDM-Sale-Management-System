@@ -8,6 +8,11 @@ export type PoSearchResult = {
     currency: string;
     status: string;
     validUntil: string | null;
+    /** Phase 03 — "LVO" (< USD 2,000) | "PO" (>= USD 2,000) | null (no lines / FX rate missing). */
+    orderType: "LVO" | "PO" | null;
+    /** Hidden (undefined) without invoice-finance permission. */
+    usdEquivalentAmount?: string | null;
+    classificationBasis: "USD_TOTAL" | "MANUAL_FX" | "NO_LINES" | "FX_REQUIRED";
     vendorId: string;
     contractId: string | null;
     vendor?: { vendorId: string; vendorName: string };
@@ -35,8 +40,10 @@ export type PoSearchResult = {
       assetId: string;
       assetCode: string;
       assetName: string;
-      status: string;
-      purchasePrice: string | null;
+      /** API field is assetStatus (DEF-002 — was read as `status`, rendering blank). */
+      assetStatus: string;
+      /** API field is purchaseCost; null without assets.financials.read. */
+      purchaseCost: string | null;
     }>;
   };
   /** Non-asset stock linked to this PO (quantity-based inventory). */
@@ -72,18 +79,30 @@ export type PoSearchResult = {
     paymentCount: number;
   }>;
   movements: Array<{
-    assetTransactionId: string;
+    transactionId: string;
     transactionType: string;
     transactionDate: string;
     asset?: { assetCode: string; assetName: string };
     employee?: { employeeNumber: string; fullName: string } | null;
   }>;
   maintenance: Array<{
-    maintenanceRecordId: string;
+    maintenanceId: string;
     maintenanceType: string;
     status: string;
-    scheduledDate: string | null;
-    completedDate: string | null;
+    requestDate: string;
+    completionDate: string | null;
+    scheduleId: string | null;
+    asset?: { assetId: string; assetCode: string; assetName: string } | null;
+  }>;
+  /** Phase 05 — quarterly (calendar-month) schedules on this PO or its contract. */
+  maintenanceSchedules: Array<{
+    scheduleId: string;
+    title: string;
+    intervalMonths: number;
+    nextDueDate: string;
+    lastCompletedDate: string | null;
+    status: string;
+    dueState: "OVERDUE" | "DUE_SOON" | "SCHEDULED" | "INACTIVE";
   }>;
   softwareLicenses: Array<{
     licenseId: string;
@@ -98,9 +117,15 @@ export type PoSearchResult = {
       yearName: string;
       currency: string;
       allocatedAmount: string;
-      ledgerByType: Record<string, string>;
-      ledgerTotal: string;
-      remainingProvisional: string;
+      /** Whole allocation, same rules as the Budget module (DEF-001: no double counting). */
+      allocationUtilizedUsd: string;
+      allocationActualPaidUsd: string;
+      allocationRemainingUsd: string | null;
+      utilizationPercent: string | null;
+      provisional: boolean;
+      /** This PO's own posted (committed) and paid amounts in USD; null when FX is provisional. */
+      thisPoCommittedUsd: string | null;
+      thisPoPaidUsd: string | null;
     }>;
     semanticsNote: string;
   };

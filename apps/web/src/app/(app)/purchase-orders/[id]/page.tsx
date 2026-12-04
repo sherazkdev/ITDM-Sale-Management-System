@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Landmark, Plus, Trash2 } from "lucide-react";
 
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
@@ -43,6 +43,7 @@ import {
   addPurchaseOrderLine,
   fetchPurchaseOrder,
   removePurchaseOrderLine,
+  updatePurchaseOrderDraft,
   type PurchaseOrderLine,
 } from "@/lib/api/purchase-orders";
 import {
@@ -51,6 +52,7 @@ import {
 } from "@/lib/validators/purchase-order";
 import { ApiClientError } from "@/lib/api/client";
 import { formatCurrency, formatDateOnly } from "@/lib/utils";
+import { orderTypeDisplay } from "@/lib/domain/po-classification";
 import {
   D03_POLICY_MESSAGE,
   PO_STATUS_LABELS,
@@ -99,6 +101,11 @@ export default function PurchaseOrderDetailPage() {
 
   const [lineOpen, setLineOpen] = useState(false);
   const [removeLineId, setRemoveLineId] = useState<string | null>(null);
+  const [fxOpen, setFxOpen] = useState(false);
+  const [fxRate, setFxRate] = useState("");
+  const [fxDate, setFxDate] = useState("");
+  const [fxSource, setFxSource] = useState("");
+  const [fxError, setFxError] = useState<string | null>(null);
 
   const { data: po, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["purchase-order", id],
@@ -144,6 +151,25 @@ export default function PurchaseOrderDetailPage() {
     },
   });
 
+  const fxMutation = useMutation({
+    mutationFn: () =>
+      updatePurchaseOrderDraft(id, {
+        fxRateToUsd: Number(fxRate),
+        fxRateDate: fxDate,
+        fxRateSource: fxSource.trim(),
+      }),
+    onSuccess: (updated) => {
+      toast.success(
+        updated.orderType ? `Rate recorded — classified as ${updated.orderType}` : "Exchange rate recorded",
+      );
+      invalidatePo();
+      setFxOpen(false);
+    },
+    onError: (err) => {
+      setFxError(err instanceof ApiClientError ? err.message : "Failed to record the rate");
+    },
+  });
+
   const removeLineMutation = useMutation({
     mutationFn: (lineId: string) => removePurchaseOrderLine(id, lineId),
     onSuccess: () => {
@@ -176,7 +202,7 @@ export default function PurchaseOrderDetailPage() {
     {
       key: "quantity",
       header: "Qty",
-      cell: (line) => Number(line.quantity),
+      cell: (line) => `${Number(line.quantity)}${line.unitOfMeasure ? ` ${line.unitOfMeasure}` : ""}`,
     },
     {
       key: "unitPrice",
@@ -297,9 +323,26 @@ export default function PurchaseOrderDetailPage() {
                 label={PO_STATUS_LABELS[po.status] ?? po.status}
                 dot
               />
+              <span
+                className={
+                  po.orderType
+                    ? "rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
+                    : "rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+                }
+                data-testid="po-order-type"
+              >
+                {po.orderType
+                  ? orderTypeDisplay(po.orderType)
+                  : orderTypeDisplay(null, po.currency !== "USD" && Number(po.totalAmount) > 0 ? "FX_REQUIRED" : "NO_LINES")}
+              </span>
               <span className="text-sm font-semibold tabular">
                 {formatCurrency(Number(po.totalAmount), po.currency)}
               </span>
+              {po.currency !== "USD" && po.usdEquivalentAmount ? (
+                <span className="text-xs text-muted-foreground tabular">
+                  ≈ {formatCurrency(Number(po.usdEquivalentAmount), "USD")}
+                </span>
+              ) : null}
             </div>
           </div>
         </RecordOverviewCard>
@@ -329,7 +372,53 @@ export default function PurchaseOrderDetailPage() {
                   label="Document path"
                   value={po.documentPath?.trim() ? po.documentPath : "—"}
                 />
+                {po.subject ? <DetailField label="Subject" value={po.subject} /> : null}
+                {po.quotationReference || po.quotationDate ? (
+                  <DetailField
+                    label="Quotation"
+                    value={`${po.quotationReference ?? "—"}${po.quotationDate ? ` · ${formatDateOnly(po.quotationDate)}` : ""}`}
+                  />
+                ) : null}
+                {po.deliveryContact ? <DetailField label="Delivery contact" value={po.deliveryContact} /> : null}
+                {po.deliveryLocation ? <DetailField label="Delivery location" value={po.deliveryLocation} /> : null}
+                {po.termsNotes ? <DetailField label="Terms / notes" value={po.termsNotes} /> : null}
+                {po.currency !== "USD" ? (
+                  <DetailField
+                    label={`Manual FX (${po.currency} → USD)`}
+                    value={
+                      po.fxRateToUsd ? (
+                        <span>
+                          1 {po.currency} = {Number(po.fxRateToUsd)} USD
+                          <span className="block text-xs text-muted-foreground">
+                            {formatDateOnly(po.fxRateDate ?? null)} · {po.fxRateSource ?? "—"}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-amber-700 dark:text-amber-400">
+                          Not recorded — order cannot be classified as LVO / PO
+                        </span>
+                      )
+                    }
+                  />
+                ) : null}
               </dl>
+              {canManage && po.currency !== "USD" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => {
+                    setFxRate(po.fxRateToUsd ? String(Number(po.fxRateToUsd)) : "");
+                    setFxDate(po.fxRateDate?.slice(0, 10) ?? "");
+                    setFxSource(po.fxRateSource ?? "");
+                    setFxError(null);
+                    setFxOpen(true);
+                  }}
+                >
+                  <Landmark className="h-4 w-4" />
+                  {po.fxRateToUsd ? "Update FX rate" : "Record FX rate"}
+                </Button>
+              ) : null}
             </SectionCard>
           }
         >
@@ -400,6 +489,10 @@ export default function PurchaseOrderDetailPage() {
                   <Label htmlFor="lineType">Line type</Label>
                   <Input id="lineType" {...lineForm.register("lineType")} />
                 </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="unitOfMeasure">Unit of measure</Label>
+                  <Input id="unitOfMeasure" placeholder="EA" {...lineForm.register("unitOfMeasure")} />
+                </div>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="description">Description</Label>
@@ -454,6 +547,59 @@ export default function PurchaseOrderDetailPage() {
                 </Button>
                 <Button type="submit" loading={addLineMutation.isPending}>
                   Add line
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={fxOpen} onOpenChange={setFxOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Manual exchange rate</DialogTitle>
+            </DialogHeader>
+            <form
+              className="flex flex-col gap-4"
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                const n = Number(fxRate);
+                if (!Number.isFinite(n) || n <= 0) return setFxError("Enter a positive rate.");
+                if (!fxDate) return setFxError("Rate date is required.");
+                if (!fxSource.trim()) return setFxError("Rate source is required.");
+                setFxError(null);
+                fxMutation.mutate();
+              }}
+            >
+              <p className="text-sm text-muted-foreground">
+                ITDMS never fetches a live rate. Record the rate Finance used, with its date and source; the
+                order is re-classified (LVO below USD 2,000) from the saved total.
+              </p>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="fx-rate">1 {po.currency} = ? USD</Label>
+                <Input id="fx-rate" inputMode="decimal" value={fxRate} onChange={(e) => setFxRate(e.target.value)} />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="fx-date">Rate date</Label>
+                  <Input id="fx-date" type="date" value={fxDate} onChange={(e) => setFxDate(e.target.value)} />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="fx-source">Rate source</Label>
+                  <Input id="fx-source" value={fxSource} onChange={(e) => setFxSource(e.target.value)} />
+                </div>
+              </div>
+              {fxError ? (
+                <p className="text-xs text-destructive" role="alert">
+                  {fxError}
+                </p>
+              ) : null}
+              <DialogFooter className="gap-2 sm:gap-0">
+                <Button type="button" variant="outline" onClick={() => setFxOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" loading={fxMutation.isPending}>
+                  Save rate
                 </Button>
               </DialogFooter>
             </form>

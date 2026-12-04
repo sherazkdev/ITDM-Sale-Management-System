@@ -57,6 +57,7 @@ export default function VendorDetailPage() {
       ? {
           vendorName: vendor.vendorName,
           registrationNumber: vendor.registrationNumber ?? "",
+          supplierCode: vendor.supplierCode ?? "",
           contactPerson: vendor.contactPerson ?? "",
           phone: vendor.phone ?? "",
           email: vendor.email ?? "",
@@ -151,7 +152,12 @@ export default function VendorDetailPage() {
           <div className="min-w-0">
             <h2 className="text-lg font-semibold truncate">{vendor.vendorName}</h2>
             <p className="text-sm text-muted-foreground">
-              {vendor.registrationNumber ? `Reg. ${vendor.registrationNumber}` : "Vendor record"}
+              {[
+                vendor.supplierCode ? `Supplier code ${vendor.supplierCode}` : null,
+                vendor.registrationNumber ? `Reg. ${vendor.registrationNumber}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ") || "Vendor record"}
             </p>
           </div>
           <StatusPill status={vendor.isActive ? "active" : "inactive"} dot />
@@ -200,6 +206,10 @@ export default function VendorDetailPage() {
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-reg">Registration</Label>
                 <Input id="edit-reg" {...editForm.register("registrationNumber")} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="edit-supplier-code">Supplier code</Label>
+                <Input id="edit-supplier-code" {...editForm.register("supplierCode")} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-contact">Contact person</Label>

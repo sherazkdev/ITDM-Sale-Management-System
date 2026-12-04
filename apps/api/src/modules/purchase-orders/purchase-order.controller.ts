@@ -55,7 +55,11 @@ export class PurchaseOrderController {
       typeof req.query.status === "string" && req.query.status.length > 0
         ? req.query.status
         : undefined;
-    const result = await this.service.list(pagination, { vendorId, search, status });
+    const orderType =
+      typeof req.query.orderType === "string" && /^(LVO|PO|REVIEW)$/.test(req.query.orderType)
+        ? req.query.orderType
+        : undefined;
+    const result = await this.service.list(pagination, { vendorId, search, status, orderType });
     sendSuccess(res, toPublicJson(result.items), {
       requestId: getRequestId(req),
       ...paginationMeta(pagination.page, pagination.pageSize, result.total),

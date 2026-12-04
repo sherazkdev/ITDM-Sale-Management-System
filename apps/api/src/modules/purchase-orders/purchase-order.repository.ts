@@ -29,13 +29,23 @@ export class PurchaseOrderRepository {
 
   async list(
     query: PaginationQuery,
-    filters: { vendorId?: bigint; search?: string; status?: string },
+    filters: { vendorId?: bigint; search?: string; status?: string; orderType?: string },
   ) {
-    const where = {
+    const where: Prisma.PurchaseOrderWhereInput = {
       ...(filters.vendorId ? { vendorId: filters.vendorId } : {}),
       ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.orderType === "REVIEW"
+        ? { orderType: null }
+        : filters.orderType
+          ? { orderType: filters.orderType }
+          : {}),
       ...(filters.search
-        ? { poNumber: { contains: filters.search, mode: "insensitive" as const } }
+        ? {
+            OR: [
+              { poNumber: { contains: filters.search, mode: "insensitive" as const } },
+              { vendor: { vendorName: { contains: filters.search, mode: "insensitive" as const } } },
+            ],
+          }
         : {}),
     };
     const [items, total] = await Promise.all([

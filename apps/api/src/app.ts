@@ -59,7 +59,16 @@ export function createApp(deps: AppDependencies): Express {
       logger,
       genReqId: (req: Request) => req.requestId,
       customProps: (req: Request) => ({ requestId: req.requestId }),
-      redact: ["req.headers.authorization", "req.headers.cookie"],
+      // Session tokens must never reach logs: request Cookie/Authorization AND the login Set-Cookie.
+      redact: {
+        paths: [
+          "req.headers.authorization",
+          "req.headers.cookie",
+          'res.headers["set-cookie"]',
+          "res.headers.authorization",
+        ],
+        censor: "[REDACTED]",
+      },
     }),
   );
 

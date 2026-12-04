@@ -17,7 +17,8 @@ export const registerNonAssetStockSchema = z.object({
   stockCode: z.string().min(1, "Stock code is required").max(64),
   itemName: z.string().min(1, "Item name is required").max(255),
   itemType: z.string().max(64).optional().or(z.literal("")),
-  categoryId: z.string().min(1, "Category is required"),
+  /** Legacy optional: client removed Category from active Add Stock UX (Phase 02). */
+  categoryId: z.string().optional().or(z.literal("")),
   quantityOnHand: z.coerce.number().positive("Quantity must be greater than zero"),
   unitOfMeasure: z.enum(UNITS_OF_MEASURE),
   purchaseOrderId: z.string().optional().or(z.literal("")),

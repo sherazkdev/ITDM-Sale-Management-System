@@ -24,6 +24,11 @@ export const createInvoiceSchema = z.object({
   purchaseOrderId: z.coerce.bigint(),
   invoiceDate: dateOnly,
   invoiceAmount: z.coerce.number().positive(),
+  /**
+   * Phase 04 — the contract is DERIVED from the PO (read-only in the UI). When a client sends it,
+   * it must equal the PO's contract; a mismatch is rejected instead of silently re-linking.
+   */
+  contractId: z.coerce.bigint().nullable().optional(),
 });
 
 export const postInvoiceSchema = z.object({

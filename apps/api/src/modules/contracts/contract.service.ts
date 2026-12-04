@@ -4,6 +4,7 @@ import { ErrorCodes } from "../../shared/errors/error-codes.js";
 import type { AuditService } from "../../shared/audit/audit.service.js";
 import type { PaginationQuery } from "../../shared/http/pagination.schema.js";
 import type { ContractRepository } from "./contract.repository.js";
+import { summarizeContractFinancials } from "../../shared/domain/contract-financials.js";
 
 function parseDateOnly(value: string): Date {
   return new Date(`${value}T00:00:00.000Z`);
@@ -30,6 +31,7 @@ export class ContractService {
       startDate: string;
       expiryDate: string;
       contractValue?: number;
+      currency?: string;
       renewalStatus?: string;
     },
     auditContext: { actorUserId?: bigint; requestId?: string },
@@ -44,6 +46,7 @@ export class ContractService {
         contractValue:
           input.contractValue !== undefined ? new Prisma.Decimal(input.contractValue) : undefined,
         renewalStatus: input.renewalStatus,
+        currency: input.currency?.toUpperCase(),
       });
       await this.audit.record({
         actorUserId: auditContext.actorUserId,
@@ -80,11 +83,22 @@ export class ContractService {
       startDate: string;
       expiryDate: string;
       contractValue: number;
+      currency: string;
       renewalStatus: string;
     }>,
     auditContext: { actorUserId?: bigint; requestId?: string },
   ) {
     const existing = await this.getById(contractId);
+    if (input.vendorId && input.vendorId !== existing.vendorId) {
+      const linked = await this.repository.countPurchaseOrders(contractId);
+      if (linked > 0) {
+        throw new AppError(
+          ErrorCodes.CONFLICT,
+          "Vendor cannot change while purchase orders are linked to this contract",
+          409,
+        );
+      }
+    }
     const startDate = input.startDate ?? existing.startDate.toISOString().slice(0, 10);
     const expiryDate = input.expiryDate ?? existing.expiryDate.toISOString().slice(0, 10);
     this.validateDates(startDate, expiryDate);
@@ -97,6 +111,7 @@ export class ContractService {
           ? { contractValue: new Prisma.Decimal(input.contractValue) }
           : {}),
         ...(input.renewalStatus !== undefined ? { renewalStatus: input.renewalStatus } : {}),
+        ...(input.currency ? { currency: input.currency.toUpperCase() } : {}),
       });
       await this.audit.record({
         actorUserId: auditContext.actorUserId,
@@ -122,6 +137,32 @@ export class ContractService {
         ? parseDateOnly(filters.expiringBefore)
         : undefined,
     });
+  }
+
+  /** Phase 04 — Contract Total / Posted Invoiced / Paid / Outstanding / Remaining Uninvoiced. */
+  async getFinancialSummary(contractId: bigint) {
+    const contract = await this.getById(contractId);
+    const invoices = await this.repository.listInvoicesForContract(contractId);
+    const summary = summarizeContractFinancials({
+      contractValue: contract.contractValue,
+      contractCurrency: contract.currency,
+      invoices,
+    });
+    return {
+      contractId: contract.contractId,
+      contractNumber: contract.contractNumber,
+      ...summary,
+      invoices: invoices.map((inv) => ({
+        invoiceId: inv.invoiceId,
+        invoiceNumber: inv.invoiceNumber,
+        purchaseOrderId: inv.purchaseOrder.purchaseOrderId,
+        poNumber: inv.purchaseOrder.poNumber,
+        currency: inv.currency,
+        invoiceAmount: inv.invoiceAmount,
+        posted: inv.postedAt !== null,
+        paymentStatus: inv.paymentStatus,
+      })),
+    };
   }
 
   listPurchaseOrders(contractId: bigint) {

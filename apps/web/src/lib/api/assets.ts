@@ -7,7 +7,8 @@ export type Asset = {
   assetCode: string;
   assetName: string;
   assetStatus: string;
-  categoryId: string;
+  /** Legacy — null for stock entered after the client removed Category from Add Stock. */
+  categoryId: string | null;
   serialNumber: string | null;
   purchaseOrderId: string | null;
   purchaseDate: string | null;
@@ -46,8 +47,8 @@ function cleanRegisterBody(input: RegisterAssetInput) {
   const body: Record<string, unknown> = {
     assetCode: input.assetCode.trim(),
     assetName: input.assetName.trim(),
-    categoryId: input.categoryId,
   };
+  if (input.categoryId) body.categoryId = input.categoryId;
   if (input.serialNumber) body.serialNumber = input.serialNumber;
   if (input.purchaseOrderId) body.purchaseOrderId = input.purchaseOrderId;
   if (input.purchaseOrderLineId) body.purchaseOrderLineId = input.purchaseOrderLineId;
@@ -93,6 +94,33 @@ export function updateAssetMetadata(id: string, input: UpdateAssetMetadataInput)
   if (input.serialNumber !== undefined) body.serialNumber = input.serialNumber || null;
   if (input.currentLocation !== undefined) body.currentLocation = input.currentLocation || null;
   return apiPatch<Asset>(`/assets/${id}`, body);
+}
+
+export type ManualAssetStatus = "IN_STOCK" | "UNDER_MAINTENANCE" | "DISPOSED" | "WRITTEN_OFF";
+
+export type AssetStatusChangeRow = {
+  statusChangeId: string;
+  fromStatus: string;
+  toStatus: string;
+  reason: string | null;
+  effectiveDate: string;
+  createdAt: string;
+  changedByUser?: { userId: string; username: string; displayName: string | null } | null;
+};
+
+/** Phase 02 — Update Status / Dispose Off / Write-Off (reason required for the last two). */
+export function changeAssetStatus(
+  id: string,
+  input: { toStatus: ManualAssetStatus; reason?: string; effectiveDate?: string },
+) {
+  const body: Record<string, unknown> = { toStatus: input.toStatus };
+  if (input.reason?.trim()) body.reason = input.reason.trim();
+  if (input.effectiveDate) body.effectiveDate = input.effectiveDate;
+  return apiPost<Asset>(`/assets/${id}/status`, body);
+}
+
+export function fetchAssetStatusHistory(id: string) {
+  return apiGet<AssetStatusChangeRow[]>(`/assets/${id}/status-history`);
 }
 
 export function retireAsset(id: string) {

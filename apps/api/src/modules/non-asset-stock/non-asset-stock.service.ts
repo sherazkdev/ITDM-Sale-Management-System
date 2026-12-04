@@ -31,7 +31,7 @@ export class NonAssetStockService {
       stockCode: string;
       itemName: string;
       itemType?: string;
-      categoryId: bigint;
+      categoryId?: bigint;
       quantityOnHand: number;
       unitOfMeasure: string;
       purchaseOrderId?: bigint;
@@ -62,7 +62,7 @@ export class NonAssetStockService {
             stockCode,
             itemName: input.itemName.trim(),
             itemType: input.itemType?.trim() || null,
-            category: { connect: { categoryId: input.categoryId } },
+            category: input.categoryId ? { connect: { categoryId: input.categoryId } } : undefined,
             quantityOnHand: qty,
             quantityAvailable: qty,
             unitOfMeasure: input.unitOfMeasure,

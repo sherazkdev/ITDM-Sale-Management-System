@@ -39,8 +39,9 @@ const EMPLOYEE_COLUMNS: ImportColumn[] = [
   { key: "fullName", label: "Full name", required: true, example: "Jane Smith" },
   { key: "department", label: "Department", example: "IT" },
   { key: "designation", label: "Designation", example: "Systems Analyst" },
-  { key: "contactNumber", label: "Contact number", example: "+92 300 1234567" },
-  { key: "email", label: "Email", example: "jane.smith@example.com" },
+  { key: "officialPhone", label: "Official phone", example: "+92 300 1234567" },
+  { key: "officialEmail", label: "Official email", example: "jane.smith@example.com" },
+  { key: "joiningDate", label: "Joining date", example: "2025-01-15" },
 ];
 
 const EMPLOYEE_SAMPLE: Record<string, string> = {
@@ -48,8 +49,9 @@ const EMPLOYEE_SAMPLE: Record<string, string> = {
   fullName: "Jane Smith",
   department: "IT",
   designation: "Systems Analyst",
-  contactNumber: "+92 300 1234567",
-  email: "jane.smith@example.com",
+  officialPhone: "+92 300 1234567",
+  officialEmail: "jane.smith@example.com",
+  joiningDate: "2025-01-15",
 };
 
 const EMPLOYEE_EXPORT: ExportColumn[] = [
@@ -57,6 +59,9 @@ const EMPLOYEE_EXPORT: ExportColumn[] = [
   { key: "fullName", label: "Full name" },
   { key: "department", label: "Department" },
   { key: "designation", label: "Designation" },
+  { key: "joiningDate", label: "Joining date" },
+  { key: "officialPhone", label: "Official phone" },
+  { key: "officialEmail", label: "Official email" },
   { key: "email", label: "Email" },
   { key: "isActive", label: "Active" },
 ];

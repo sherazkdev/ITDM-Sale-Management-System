@@ -49,17 +49,21 @@ export class NotificationController {
     sendSuccess(res, toPublicJson(row), { requestId: getRequestId(req) });
   });
 
-  runExpiryJob = asyncHandler(async (req: Request, res: Response) => {
-    if (this.env.NODE_ENV === "production") {
-      throw new AppError(ErrorCodes.FORBIDDEN, "Job endpoint disabled in production", 403);
-    }
-    const body = req.body as { asOf?: unknown } | undefined;
-    const asOfRaw = body?.asOf;
-    const asOf =
-      typeof asOfRaw === "string" && !Number.isNaN(Date.parse(asOfRaw))
-        ? new Date(asOfRaw)
-        : new Date();
-    const result = await this.service.runExpiryScan(asOf);
-    sendSuccess(res, toPublicJson(result), { requestId: getRequestId(req) });
-  });
+  /** Manual trigger for a scan job — non-production only (production uses the in-process scheduler). */
+  runJobWith = (job: (asOf: Date) => Promise<unknown>) =>
+    asyncHandler(async (req: Request, res: Response) => {
+      if (this.env.NODE_ENV === "production") {
+        throw new AppError(ErrorCodes.FORBIDDEN, "Job endpoint disabled in production", 403);
+      }
+      const body = req.body as { asOf?: unknown } | undefined;
+      const asOfRaw = body?.asOf;
+      const asOf =
+        typeof asOfRaw === "string" && !Number.isNaN(Date.parse(asOfRaw))
+          ? new Date(asOfRaw)
+          : new Date();
+      const result = await job(asOf);
+      sendSuccess(res, toPublicJson(result), { requestId: getRequestId(req) });
+    });
+
+  runExpiryJob = this.runJobWith((asOf) => this.service.runExpiryScan(asOf));
 }

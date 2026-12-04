@@ -8,6 +8,7 @@ export class VendorRepository {
   create(data: {
     vendorName: string;
     registrationNumber?: string;
+    supplierCode?: string;
     contactPerson?: string;
     phone?: string;
     email?: string;
@@ -61,6 +62,7 @@ export class VendorRepository {
             OR: [
               { vendorName: { contains: filters.search, mode: "insensitive" as const } },
               { registrationNumber: { contains: filters.search, mode: "insensitive" as const } },
+              { supplierCode: { contains: filters.search, mode: "insensitive" as const } },
               { contactPerson: { contains: filters.search, mode: "insensitive" as const } },
             ],
           }
