@@ -28,7 +28,7 @@ export type PurchaseOrder = {
   status: string;
   validUntil: string | null;
   documentPath: string | null;
-  /** Phase 03 — LVO (< USD 2,000) / PO (>= USD 2,000) / null = not yet classifiable. */
+  /** Explicit PO/LVO type; null is a historical record awaiting verified mapping. */
   orderType?: "LVO" | "PO" | null;
   usdEquivalentAmount?: string | null;
   fxRateToUsd?: string | null;

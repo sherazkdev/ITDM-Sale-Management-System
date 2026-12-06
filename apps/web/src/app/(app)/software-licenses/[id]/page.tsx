@@ -77,7 +77,7 @@ export default function SoftwareLicenseDetailPage() {
       if (err instanceof ApiClientError && err.code === "POLICY_NOT_APPROVED") {
         toast.error(LICENSE_RENEW_BLOCKED_MESSAGE);
       } else {
-        toast.error(err instanceof ApiClientError ? err.message : "Renew blocked");
+        toast.error(err instanceof ApiClientError ? err.message : "Unable to renew this license");
       }
     },
   });

@@ -21,3 +21,24 @@ export function daysUntilExpiryDateOnly(asOf: Date, expiry: Date): number {
 export function isExpiryReminderMilestone(daysUntil: number): boolean {
   return (EXPIRY_REMINDER_DAYS_BEFORE as readonly number[]).includes(daysUntil);
 }
+
+/**
+ * Returns the exact milestone when `daysUntil` matches one, or the most recent
+ * missed milestone (smallest milestone > daysUntil) for any overdue or in-window item
+ * so missed reminders never silently disappear regardless of offline duration.
+ */
+export function resolveDueExpiryMilestone(daysUntil: number): number | null {
+  if (daysUntil > EXPIRY_REMINDER_MAX_LEAD_DAYS) {
+    return null;
+  }
+  if (isExpiryReminderMilestone(daysUntil)) {
+    return daysUntil;
+  }
+  for (let i = EXPIRY_REMINDER_DAYS_BEFORE.length - 1; i >= 0; i--) {
+    const m = EXPIRY_REMINDER_DAYS_BEFORE[i];
+    if (m !== undefined && m > daysUntil) {
+      return m;
+    }
+  }
+  return null;
+}

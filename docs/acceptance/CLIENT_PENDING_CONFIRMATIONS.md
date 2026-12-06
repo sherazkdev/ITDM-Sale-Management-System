@@ -1,0 +1,19 @@
+# Client confirmation list - December 6, 2026
+
+Only unresolved decisions are listed. Already confirmed: explicit separate PO/LVO workflows without automatic amount classification; external SAP/manual approvals; optional legacy categories with preserved data; Asset/Non-Asset stock, manual asset codes, official forms and Excel reporting. These are not being reopened.
+
+| Decision | Exact question / options | Current implementation or evidence |
+|---|---|---|
+| Handoff D-09 | When cumulative posted invoices exceed the linked PO/contract value, choose **allow with warning/audit**, **block**, or **authorized override**. If override, identify roles, reason/audit requirements and currency/FX/tax comparison basis. | Allows with warning/audit. Not client-approved final policy. No new policy implemented. |
+| Handoff D-15 | On restart after a missed expiry reminder, choose **no catch-up** or **catch-up**. For catch-up specify look-back, latest/all milestones, recipients and deduplication. | Exact milestones60,30,15,7,5,4,3,2,1,0; missed expiry milestones not backfilled. Maintenance uses its separate lead window. |
+| Final roles | Approve the existing role-to-permission matrix as final, or supply named role/action changes. Confirm financial correction authority. | Existing roles and Full Admin preserved. No grants, removals, role seed or production account changes performed. Formal sign-off absent. |
+| Authentication | Approve local username/password, or specify company directory/SSO provider and integration requirements. | Local credentials/session cookies implemented. SSO acceptance not established. |
+| Posted financial corrections | Keep posted invoices immutable, or authorize a defined reversal/credit-note process; specify approving role, linked ledger effects and audit requirements. | Draft correction is permission-controlled; posted edits rejected. No new reversal/credit-note policy invented. |
+| Official forms | Accept supplied Issuance/Return workbooks unchanged, including source wording, or supply a formally revised controlled template. | Structural/value checks previously passed; desktop Excel/print sign-off absent. Current acceptance API missing configured templates must be repaired independently. |
+| Backups/recovery | Confirm weekly time/timezone, retention, external encrypted storage, accountable operator, recovery owner and required recovery point/time. | Weekly scheduling tooling and isolated restore evidence exist; actual client schedule/external storage/restore responsibilities not accepted. |
+| Missing clarification original | Supply original `03_Client_Clarifications_Answered_2026-11-03.pdf`, or formally confirm that a signed replacement is authoritative. | README is secondary. Exact wording, provenance/signature and original-PDF verification remain BLOCKED; summary is not PDF evidence. |
+| Distinct employee registration ID, if required | Is registration number distinct from employee number? If yes, specify format/uniqueness/search permissions. | Employee number exists; CNIC is separate/restricted. No invented identifier or equivalence. |
+
+Missing original PDF prevents documentary confirmation of its exact wording for external approvals, Asset/Non-Asset rules, official forms, Excel reporting,60-day reminder lead,weekly backups and Windows offline deployment. Explicit current client instructions still govern implementation and can be functionally tested; they do not establish original-PDF verification. D-09/D-15 are from `docs/handoff/DECISION_REGISTER.md`, not the older inventory/numbering register.
+
+Operator approvals are separate from business decisions: verified production backup/restore and migration exception, any release push/deploy, runtime template provisioning/restart, and disposition of the two already public baseline PDFs. These must not be conflated with new PO/LVO policy approval.

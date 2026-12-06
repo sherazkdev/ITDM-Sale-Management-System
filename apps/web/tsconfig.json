@@ -36,11 +36,12 @@
     "**/*.ts",
     "**/*.tsx",
     ".next-acceptance-3/types/**/*.ts",
+    ".next-acceptance-4/types/**/*.ts",
     ".next-acceptance-next/types/**/*.ts",
     ".next-acceptance/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-acceptance-4/types/**/*.ts"
+    ".next-acceptance-5/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

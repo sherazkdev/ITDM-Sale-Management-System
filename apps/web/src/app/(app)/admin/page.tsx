@@ -108,7 +108,7 @@ export default function AdminPage() {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       setRolesUser(null);
     },
-    onError: (err) => toast.error(err instanceof ApiClientError ? err.message : "Roles update failed"),
+    onError: (err) => toast.error(err instanceof ApiClientError ? err.message : "Failed to update roles"),
   });
 
   const roleOptions = (rolesQuery.data ?? []).map((r) => ({ value: r.roleKey, label: r.displayName }));
@@ -150,7 +150,7 @@ export default function AdminPage() {
     <div className="page-stack">
       <PageHeader
         title="Administration"
-        description="User accounts and role assignments — RBAC policies are defined server-side (D01)."
+        description="Manage user accounts, roles and access permissions."
       />
 
       <SectionCard title="Users">

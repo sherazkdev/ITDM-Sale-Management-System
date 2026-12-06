@@ -82,8 +82,7 @@ function LoginPageInner() {
             <ShieldCheck className="h-4 w-4" />
           </span>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            <span className="font-semibold text-foreground">Secure session.</span> Authentication is managed by the
-            ITDMS API using HttpOnly cookies — not browser localStorage.
+            <span className="font-semibold text-foreground">Secure session.</span> Your session is protected. Sign out when using a shared computer.
           </p>
         </div>
       }
@@ -96,7 +95,7 @@ function LoginPageInner() {
               <span className="text-primary-300">assets, procurement, and finance</span>
             </>
           }
-          subheading="Sign in to access modules allowed by your assigned permissions (configurable; D01 provisional)."
+          subheading="Sign in to access the modules available to your account."
           features={[
             { icon: Package, title: "Asset register", desc: "Track hardware, issuance, and maintenance history." },
             { icon: FileText, title: "Procurement", desc: "Vendors, contracts, and purchase orders." },

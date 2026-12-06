@@ -20,7 +20,7 @@ import { fetchInvoices, type Invoice } from "@/lib/api/invoices";
 import { useServerListTable } from "@/lib/hooks/use-server-list-table";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
-import { ApiClientError } from "@/lib/api/client";
+import { ListLoadBoundary } from "@/components/common/ListLoadBoundary";
 import { formatCurrency } from "@/lib/utils";
 import { ReportListExportMenu } from "@/components/data-management/ReportListExportMenu";
 
@@ -172,15 +172,7 @@ export default function InvoicesPage() {
         }
       />
 
-      {isError ? (
-        <Card className="p-4 text-sm text-destructive">
-          {error instanceof ApiClientError ? error.message : "Failed to load invoices."}{" "}
-          <Button variant="link" className="h-auto p-0" onClick={() => refetch()}>
-            Retry
-          </Button>
-        </Card>
-      ) : null}
-
+      <ListLoadBoundary isError={isError} error={error} label="invoices" onRetry={refetch}>
       <Card className="overflow-hidden">
         <DataTable
           tableId="invoices"
@@ -219,6 +211,7 @@ export default function InvoicesPage() {
           />
         </div>
       </Card>
+      </ListLoadBoundary>
     </div>
   );
 }

@@ -61,7 +61,7 @@ export class AssetMovementOfficialExportService {
     if (!fs.existsSync(target)) {
       throw new AppError(
         ErrorCodes.NOT_FOUND,
-        `Official template file not found at ${target}`,
+        "The official form template is unavailable. Contact your administrator to configure the approved workbook.",
         404,
       );
     }

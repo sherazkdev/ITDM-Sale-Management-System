@@ -78,7 +78,7 @@ export default function ReportsPage() {
     <div className="page-stack">
       <PageHeader
         title="Reports & exports"
-        description="JSON previews and downloadable CSV, PDF, or XLSX extracts from the API."
+        description="Preview reports and download them in Excel, CSV or PDF format."
       />
 
       <ExportDisclaimerNotice />
