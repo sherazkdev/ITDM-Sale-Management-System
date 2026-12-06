@@ -23,7 +23,7 @@ describe("Prompt #25 — PO auto approval", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(sessionRequestHeaders(cookie))
-      .send({
+      .send({ orderType: "PO",
         poNumber: `PO-AUTO-${ts}`,
         vendorId: vendor.body.data.vendorId,
         poDate: "2026-02-01",

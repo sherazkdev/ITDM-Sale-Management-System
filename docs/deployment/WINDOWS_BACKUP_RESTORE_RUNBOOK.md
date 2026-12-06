@@ -1,5 +1,11 @@
 # Windows Backup & Restore Runbook (ITDMS)
 
+**2026-12-06 verified update:** Full isolated snapshot recovery now matches35 table content fingerprints and10 uploaded-file hashes; restored API login/download startup also passes on temporary loopback3070. Backup failure/retention suite5/5 PASS after rejecting missing required storage. Scheduler wrapper persists per-run logs and requires explicit existing requested env/storage; Limited task configuration does not register itself. Actual scheduled execution, live storage-root validation and signed Windows service/reboot remain pending. See docs/acceptance/SECURITY_AND_WINDOWS_FINAL_GATES_2026-12-06.md for evidence and limitations. Desktop Excel is NOT RUN; production is not accepted.
+
+## Current acceptance qualification - 2026-12-05
+
+Latest readiness and exact limits: `docs/acceptance/WINDOWS_DELIVERY_READINESS.md`. Weekly backup intent is explicitly requested; original later clarification PDF is missing, so its exact retention/external-copy wording is not verified. Backup now preserves existing sets by default; deletion requires explicit `ITDMS_BACKUP_ALLOW_PRUNE=1`. No retention policy is silently approved by tests. Use reviewed signed scripts under existing execution policy; do not use the old Bypass example below. Existing35-table isolated DB restore and synthetic attachment hash pass; actual scheduled execution/full attachment recovery remain pending.
+
 **Policy basis:** Client Wave 2 partial **D17** — weekly backups, retain ≥1 prior set on system; older copies to external media manually.  
 **Not approved in ITDMS:** Production RPO/RTO numbers, automatic external-drive deletion.
 
@@ -11,7 +17,7 @@
 |-----------|------|--------|
 | PostgreSQL database | `pg_dump` via `scripts/backup-itdms.mjs` | `*.sql` + manifest JSON |
 | Document files | Optional `ITDMS_BACKUP_INCLUDE_STORAGE=1` | `storage-*.tar.gz` + manifest entries |
-| Rotation | `ITDMS_BACKUP_RETAIN_LOCAL` (default **2**) | Deletes **older local** manifest sets only after successful backup |
+| Rotation | `ITDMS_BACKUP_RETAIN_LOCAL` (default **2**) | Preserves existing sets unless ITDMS_BACKUP_ALLOW_PRUNE=1 is explicitly authorized |
 | Concurrency | `.itdms-backup.lock` in `BACKUP_DIR` | Second run exits with `backup already in progress` |
 | Disk space | `ITDMS_BACKUP_MIN_FREE_BYTES` (default 500MB) | Fails before `pg_dump` if volume too full |
 
@@ -32,7 +38,7 @@
 
 ```powershell
 cd D:\ITDMS\app
-powershell -NoProfile -ExecutionPolicy Bypass `
+powershell -NoProfile `
   -File .\scripts\windows\run-scheduled-backup.ps1 `
   -EnvFile D:\ITDMS\config\api.env `
   -IncludeStorage

@@ -1,0 +1,25 @@
+-- Additive partial-search indexes; no business records are changed.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX "employees_full_name_search_idx" ON "employees" USING gin ("full_name" gin_trgm_ops);
+CREATE INDEX "employees_employee_number_search_idx" ON "employees" USING gin ("employee_number" gin_trgm_ops);
+CREATE INDEX "employees_official_email_search_idx" ON "employees" USING gin ("official_email" gin_trgm_ops);
+CREATE INDEX "employees_email_search_idx" ON "employees" USING gin ("email" gin_trgm_ops);
+CREATE INDEX "vendors_vendor_name_search_idx" ON "vendors" USING gin ("vendor_name" gin_trgm_ops);
+CREATE INDEX "vendors_registration_number_search_idx" ON "vendors" USING gin ("registration_number" gin_trgm_ops);
+CREATE INDEX "vendors_supplier_code_search_idx" ON "vendors" USING gin ("supplier_code" gin_trgm_ops);
+CREATE INDEX "vendors_contact_person_search_idx" ON "vendors" USING gin ("contact_person" gin_trgm_ops);
+CREATE INDEX "vendors_email_search_idx" ON "vendors" USING gin ("email" gin_trgm_ops);
+CREATE INDEX "purchase_orders_po_number_search_idx" ON "purchase_orders" USING gin ("po_number" gin_trgm_ops);
+CREATE INDEX "purchase_orders_subject_search_idx" ON "purchase_orders" USING gin ("subject" gin_trgm_ops);
+CREATE INDEX "purchase_orders_quotation_reference_search_idx" ON "purchase_orders" USING gin ("quotation_reference" gin_trgm_ops);
+CREATE INDEX "purchase_order_lines_description_search_idx" ON "purchase_order_lines" USING gin ("description" gin_trgm_ops);
+CREATE INDEX "contracts_contract_number_search_idx" ON "contracts" USING gin ("contract_number" gin_trgm_ops);
+CREATE INDEX "invoices_invoice_number_search_idx" ON "invoices" USING gin ("invoice_number" gin_trgm_ops);
+CREATE INDEX "assets_asset_name_search_idx" ON "assets" USING gin ("asset_name" gin_trgm_ops);
+CREATE INDEX "assets_asset_code_search_idx" ON "assets" USING gin ("asset_code" gin_trgm_ops);
+CREATE INDEX "assets_serial_number_search_idx" ON "assets" USING gin ("serial_number" gin_trgm_ops);
+CREATE INDEX "non_asset_stock_items_item_name_search_idx" ON "non_asset_stock_items" USING gin ("item_name" gin_trgm_ops);
+CREATE INDEX "non_asset_stock_items_stock_code_search_idx" ON "non_asset_stock_items" USING gin ("stock_code" gin_trgm_ops);
+CREATE INDEX "employees_official_phone_normalized_idx" ON "employees" USING gin ((regexp_replace(coalesce("official_phone", ''), '[^0-9]', '', 'g')) gin_trgm_ops);
+CREATE INDEX "employees_contact_number_normalized_idx" ON "employees" USING gin ((regexp_replace(coalesce("contact_number", ''), '[^0-9]', '', 'g')) gin_trgm_ops);
+CREATE INDEX "vendors_phone_normalized_idx" ON "vendors" USING gin ((regexp_replace(coalesce("phone", ''), '[^0-9]', '', 'g')) gin_trgm_ops);

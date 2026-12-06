@@ -14,7 +14,7 @@ test.describe("Topbar responsive layout", () => {
     test(`search, notifications, and account do not overlap at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
       await page.goto("/employees", { waitUntil: "domcontentloaded" });
-      const search = page.getByRole("button", { name: "Open PO search" });
+      const search = page.getByRole("button", { name: "Open Global Search" });
       const notifications = page.getByRole("button", { name: "Notifications" });
       const account = page.getByRole("button", { name: /account$/i });
       await expect(search).toBeVisible();

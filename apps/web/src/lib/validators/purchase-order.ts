@@ -16,6 +16,7 @@ export const purchaseOrderDraftLineSchema = z.object({
 
 export const createPurchaseOrderSchema = z
   .object({
+    orderType: z.enum(["PO", "LVO"]),
     poNumber: z.string().min(1, "PO number is required").max(64),
     vendorId: z.string().min(1, "Vendor is required"),
     contractId: z.string().optional().or(z.literal("")),
@@ -27,6 +28,8 @@ export const createPurchaseOrderSchema = z
     quotationDate: optionalDate,
     deliveryContact: optionalText(255),
     deliveryLocation: optionalText(255),
+    deliveryPeriod: optionalText(255),
+    incoterms: optionalText(128),
     termsNotes: optionalText(8000),
     fxRateToUsd: z.string().optional().or(z.literal("")),
     fxRateDate: optionalDate,
@@ -59,6 +62,8 @@ export const updatePurchaseOrderSchema = z.object({
   quotationDate: dateOnly.nullable().optional(),
   deliveryContact: z.string().max(255).nullable().optional(),
   deliveryLocation: z.string().max(255).nullable().optional(),
+  deliveryPeriod: z.string().max(255).nullable().optional(),
+  incoterms: z.string().max(128).nullable().optional(),
   termsNotes: z.string().max(8000).nullable().optional(),
   fxRateToUsd: z.number().positive().nullable().optional(),
   fxRateDate: dateOnly.nullable().optional(),

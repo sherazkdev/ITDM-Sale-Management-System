@@ -29,7 +29,7 @@ describe("Finance integrity and concurrent issuance", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(sessionRequestHeaders(cookie))
-      .send({
+      .send({ orderType: "PO",
         poNumber: `PO-FIN-${ts}`,
         vendorId: vendor.body.data.vendorId,
         contractId: contract.body.data.contractId,

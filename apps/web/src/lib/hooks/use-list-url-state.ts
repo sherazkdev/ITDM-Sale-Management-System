@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 export type ListUrlDefaults = {
   page?: number;
@@ -20,7 +20,6 @@ function parsePositiveInt(raw: string | null, fallback: number): number {
  * Persist list filters in the URL for shareable bookmarkable views.
  */
 export function useListUrlState(defaults: ListUrlDefaults = {}) {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -54,7 +53,7 @@ export function useListUrlState(defaults: ListUrlDefaults = {}) {
 
   const patch = useCallback(
     (patch: ListUrlPatch) => {
-      const sp = new URLSearchParams(searchParams.toString());
+      const sp = new URLSearchParams(window.location.search);
       const apply = (key: string, value: string | number | undefined | null) => {
         if (value === undefined || value === null || value === "") sp.delete(key);
         else sp.set(key, String(value));
@@ -68,9 +67,11 @@ export function useListUrlState(defaults: ListUrlDefaults = {}) {
         for (const [k, v] of Object.entries(patch.extras)) apply(k, v ?? "");
       }
       const qs = sp.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      // Next synchronizes native history changes with useSearchParams. Updating
+      // filters locally avoids racing server navigations on every keystroke.
+      window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
     },
-    [pathname, router, searchParams],
+    [pathname],
   );
 
   return { ...state, patch };

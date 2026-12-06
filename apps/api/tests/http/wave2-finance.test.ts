@@ -23,7 +23,7 @@ describe("Wave 2 — financial rules", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(sessionRequestHeaders(cookie))
-      .send({
+      .send({ orderType: "PO",
         poNumber: `PO-W2-${ts}`,
         vendorId: vendor.body.data.vendorId,
         poDate: "2026-03-01",
@@ -79,7 +79,7 @@ describe("Wave 2 — financial rules", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(sessionRequestHeaders(cookie))
-      .send({
+      .send({ orderType: "PO",
         poNumber: `PO-FX-${ts}`,
         vendorId: vendor.body.data.vendorId,
         poDate: "2026-04-01",

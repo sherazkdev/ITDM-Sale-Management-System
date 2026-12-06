@@ -26,11 +26,11 @@ export async function fetchAdminRoles() {
 }
 
 export async function createAdminUser(input: CreateAdminUserInput) {
-  return apiPost<AdminUser>("/users", input);
+  return apiPost<AdminUser>("/users", { ...input, email: input.email?.trim() || undefined });
 }
 
 export async function updateAdminUser(userId: string, input: UpdateAdminUserInput) {
-  return apiPatch<AdminUser>(`/users/${encodeURIComponent(userId)}`, input);
+  return apiPatch<AdminUser>(`/users/${encodeURIComponent(userId)}`, { ...input, ...(input.email !== undefined ? { email: input.email?.trim() || null } : {}) });
 }
 
 export async function setAdminUserRoles(userId: string, input: SetUserRolesInput) {

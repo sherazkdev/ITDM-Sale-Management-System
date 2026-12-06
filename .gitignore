@@ -38,3 +38,15 @@ deploy/free-tier/neon-pooled.uri
 deploy/free-tier/.env.render.local
 deploy/free-tier/render-template-hashes.json
 deploy/free-tier/secrets/
+
+apps/web/.next-acceptance/
+apps/api/dist-acceptance/
+
+/dist-acceptance/
+apps/web/test-results-resumed/
+apps/web/.next-acceptance-next/
+apps/web/.next-acceptance-3/
+apps/api/dist-acceptance-3/
+apps/api/dist-acceptance-4/
+apps/api/dist-acceptance-5/
+apps/web/.next-acceptance-4/

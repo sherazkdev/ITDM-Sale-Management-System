@@ -36,6 +36,17 @@ function parseLineId(raw: string): bigint {
 export class PurchaseOrderController {
   constructor(private readonly service: PurchaseOrderService) {}
 
+  async assertType(id: bigint, expected: "PO" | "LVO") {
+    const order = await this.service.getById(id);
+    if (order.orderType !== expected) throw new AppError(ErrorCodes.CONFLICT, "Order type does not match this workflow", 409);
+  }
+
+  async assertNumberType(number: string, expected: "PO" | "LVO") {
+    const order = await this.service.getByNumber(number);
+    if (!order) throw new AppError(ErrorCodes.NOT_FOUND, "Order not found", 404);
+    if (order.orderType !== expected) throw new AppError(ErrorCodes.CONFLICT, "Order type does not match this workflow", 409);
+  }
+
   create = asyncHandler(async (req: Request, res: Response) => {
     const po = await this.service.createDraft(req.body as CreateBody, {
       actorUserId: req.principal?.userId,

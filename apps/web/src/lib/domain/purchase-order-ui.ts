@@ -41,7 +41,7 @@ export const ORDER_TYPE_LABELS: Record<string, string> = {
 
 /** Classification rule shown next to the order-type badge. */
 export const ORDER_TYPE_RULE_NOTE =
-  "LVO = order total below USD 2,000; PO = USD 2,000 or more. Classified from saved line totals; non-USD orders need a manual FX rate (date + source).";
+  "Order type is selected by its workflow. Amounts and manual currency conversion do not change it.";
 
 export const PO_SAP_EXTERNAL_APPROVAL_MESSAGE = PO_AUTO_APPROVAL_MESSAGE;
 

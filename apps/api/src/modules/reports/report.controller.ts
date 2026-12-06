@@ -73,7 +73,7 @@ export class ReportController {
       typeof req.query.status === "string" && req.query.status.length > 0
         ? req.query.status
         : undefined;
-    const data = await this.service.purchaseOrders(format, { status });
+    const data = await this.service.purchaseOrders(format, { status, orderType: req.query.orderType === "LVO" || req.query.orderType === "PO" || req.query.orderType === "REVIEW" ? req.query.orderType : undefined });
     await this.service.logExport(req.principal?.userId, "purchase-orders", getRequestId(req));
     sendReport(req, res, data, format);
   });

@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { fetchDepartmentSelectOptions } from "@/lib/api/departments";
 import { fetchFinancialYears } from "@/lib/api/budgets";
-import { fetchAssetCategories } from "@/lib/api/asset-categories";
 import { cn } from "@/lib/utils";
 
 export type DashboardDatePreset = "current_month" | "last_30" | "current_year" | "custom";
@@ -60,7 +59,6 @@ export function useDashboardFilterParams() {
     departmentId: searchParams.get("departmentId") ?? undefined,
     financialYearId: searchParams.get("financialYearId") ?? undefined,
     poStatus: searchParams.get("poStatus") ?? undefined,
-    assetCategoryId: searchParams.get("assetCategoryId") ?? undefined,
     assetStatus: searchParams.get("assetStatus") ?? undefined,
   };
 }
@@ -104,7 +102,6 @@ export function countDashboardActiveFilters(
     params.get("departmentId"),
     params.get("financialYearId"),
     params.get("poStatus"),
-    params.get("assetCategoryId"),
     params.get("assetStatus"),
     range.preset !== "current_month" ? "range" : null,
   ].filter(Boolean).length;
@@ -125,11 +122,6 @@ export function DashboardFilterBar({ className }: DashboardFilterBarProps) {
   const { data: financialYears = [] } = useQuery({
     queryKey: ["financial-years"],
     queryFn: fetchFinancialYears,
-    staleTime: 60_000,
-  });
-  const { data: categories = [] } = useQuery({
-    queryKey: ["asset-categories"],
-    queryFn: fetchAssetCategories,
     staleTime: 60_000,
   });
 
@@ -175,11 +167,6 @@ export function DashboardFilterBar({ className }: DashboardFilterBarProps) {
       const label = PO_STATUS_OPTIONS.find((o) => o.value === po)?.label ?? po;
       list.push({ key: "poStatus", label, clear: () => patchParams({ poStatus: undefined }) });
     }
-    const cat = searchParams.get("assetCategoryId");
-    if (cat) {
-      const label = categories.find((c) => c.categoryId === cat)?.categoryName ?? "Category";
-      list.push({ key: "assetCategoryId", label, clear: () => patchParams({ assetCategoryId: undefined }) });
-    }
     const ast = searchParams.get("assetStatus");
     if (ast) {
       const label = ASSET_STATUS_OPTIONS.find((o) => o.value === ast)?.label ?? ast;
@@ -194,7 +181,7 @@ export function DashboardFilterBar({ className }: DashboardFilterBarProps) {
       });
     }
     return list;
-  }, [categories, departments, financialYears, patchParams, range.preset, searchParams]);
+  }, [departments, financialYears, patchParams, range.preset, searchParams]);
 
   return (
     <div
@@ -325,16 +312,6 @@ export function DashboardFilterBar({ className }: DashboardFilterBarProps) {
           value={searchParams.get("poStatus") ?? ""}
           onChange={(v) => patchParams({ poStatus: v || undefined })}
           options={[...PO_STATUS_OPTIONS]}
-          className="w-full min-w-0"
-        />
-        <FilterSelect
-          aria-label="Asset category filter"
-          value={searchParams.get("assetCategoryId") ?? ""}
-          onChange={(v) => patchParams({ assetCategoryId: v || undefined })}
-          options={[
-            { value: "", label: "All categories" },
-            ...categories.map((c) => ({ value: c.categoryId, label: c.categoryName })),
-          ]}
           className="w-full min-w-0"
         />
         <FilterSelect

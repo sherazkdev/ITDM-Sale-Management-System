@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Users } from "lucide-react";
 
+import { Pagination } from "@/components/common/Pagination";
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { DataTableToolbar } from "@/components/common/DataTableToolbar";
@@ -32,16 +33,21 @@ export default function EmployeesPage() {
   const canReadPersonal = hasPermission(PermissionKeys.employeesPersonalRead);
   const [search, setSearch] = useState("");
   const [searchBy, setSearchBy] =
-    useState<EmployeeDirectoryParams["searchBy"]>("employeeNumber");
+    useState<EmployeeDirectoryParams["searchBy"]>("all");
+  const [page, setPage] = useState(1);
   const debouncedSearch = useDebouncedValue(search.trim());
   const searchOptions = [
+    { value: "all", label: "All" },
+    { value: "fullName", label: "Employee Name" },
+    { value: "phone", label: "Phone / Contact Number" },
+    { value: "email", label: "Email" },
     { value: "employeeNumber", label: "Employee number" },
     ...(canReadPersonal ? [{ value: "cnicNumber", label: "CNIC" }] : []),
   ];
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["employees", "directory", searchBy, debouncedSearch],
-    queryFn: () => fetchEmployees({ search: debouncedSearch, searchBy }),
+    queryKey: ["employees", "directory", searchBy, debouncedSearch, page],
+    queryFn: () => fetchEmployees({ search: debouncedSearch, searchBy, page }),
     enabled: debouncedSearch.length > 0,
   });
 
@@ -51,7 +57,7 @@ export default function EmployeesPage() {
     ? [
         {
           id: "search",
-          label: `Exact ${searchBy === "cnicNumber" ? "CNIC" : "employee number"}: ${search.trim()}`,
+          label: `Search: ${search.trim()}`,
           onRemove: () => setSearch(""),
         },
       ]
@@ -87,7 +93,7 @@ export default function EmployeesPage() {
       <PageHeader
         eyebrow="Directory"
         title="Employees"
-        description="Find a specific employee by exact employee number, or use CNIC if your role has personal-data access."
+        description="Search by name, employee number, contact number or email. CNIC requires personal-data access."
         actions={
           hasPermission(PermissionKeys.employeesWrite) ? (
             <Button asChild size="md">
@@ -102,18 +108,18 @@ export default function EmployeesPage() {
 
       <ListToolbar
         search={search}
-        onSearchChange={setSearch}
-        searchPlaceholder={searchBy === "cnicNumber" ? "Enter 13-digit CNIC…" : "Enter exact employee number…"}
+        onSearchChange={(value) => { setSearch(value); setPage(1); }}
+        searchPlaceholder={searchBy === "cnicNumber" ? "Enter 13-digit CNIC" : "Search employees"}
         filters={
           <div className="w-full sm:w-48">
             <SearchableSelect
               aria-label="Employee search field"
-              value={searchBy ?? "employeeNumber"}
+              value={searchBy ?? "all"}
               onChange={(value) =>
-                setSearchBy(value === "cnicNumber" ? "cnicNumber" : "employeeNumber")
+                (setSearchBy(value as EmployeeDirectoryParams["searchBy"]), setPage(1))
               }
               options={searchOptions}
-              placeholder="Search field"
+              placeholder="Search by"
               searchable={false}
             />
           </div>
@@ -136,7 +142,7 @@ export default function EmployeesPage() {
           rangeLabel={
             !debouncedSearch
               ? "Search to view an employee"
-              : `${total} exact match${total === 1 ? "" : "es"}`
+              : `${total} match${total === 1 ? "" : "es"}`
           }
           trailing={
             <div className="flex flex-wrap items-center gap-2">
@@ -165,12 +171,13 @@ export default function EmployeesPage() {
               description={
                 debouncedSearch
                   ? "Check the identifier and search field, then try again."
-                  : "Enter an exact employee number to retrieve one employee record."
+                  : "Enter a name, identifier or contact detail."
               }
             />
           }
           className="border-0 shadow-none rounded-none"
         />
+        <Pagination page={page} totalPages={Math.max(1, Math.ceil(total / 20))} total={total} pageSize={20} onPageChange={setPage} itemLabel="employees" />
       </SectionCard>
     </div>
   );

@@ -26,18 +26,18 @@ test.describe("Employee lifecycle (UI)", () => {
 test.describe("PO search", () => {
   test("shows empty guidance before search", async ({ page }) => {
     await page.goto("/search");
-    await expect(page.getByRole("heading", { name: /po search/i })).toBeVisible();
-    await expect(page.getByText(/enter a po number/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: /global search/i })).toBeVisible();
+    await expect(page.getByText(/enter a search term/i)).toBeVisible();
   });
 
   test("Ctrl+K opens PO search from dashboard", async ({ page }) => {
     await page.goto("/dashboard");
     await page.waitForLoadState("domcontentloaded");
-    await expect(page.getByRole("button", { name: "Open PO search" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open Global Search" })).toBeVisible();
     await page.locator("main").click({ position: { x: 8, y: 8 } });
     await page.keyboard.press("Control+k");
     await expect(page).toHaveURL(/\/search/, { timeout: 15_000 });
-    await expect(page.getByRole("heading", { name: /po search/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /global search/i })).toBeVisible();
   });
 });
 

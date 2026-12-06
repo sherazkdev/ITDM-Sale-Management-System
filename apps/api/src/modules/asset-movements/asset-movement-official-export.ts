@@ -89,9 +89,12 @@ export class AssetMovementOfficialExportService {
     ];
     const items = doc.lines.map((l) => l.asset.assetName).join("; ");
     const codes = doc.lines.map((l) => l.asset.assetCode).join("; ");
-    const issuedBy = doc.processedByUser?.displayName ?? "";
-    const receivedBy = doc.employee?.fullName ?? "";
-    const onRequest = doc.referenceNumber?.trim() || department || employeeName;
+    const staff = doc.processedByUser?.displayName ?? "";
+    const holder = doc.employee?.fullName ?? "";
+    // Keep the official printed labels, but show the actual handover direction.
+    const issuedBy = documentType === AssetMovementDocumentType.RETURN ? holder : staff;
+    const receivedBy = documentType === AssetMovementDocumentType.RETURN ? staff : holder;
+    const onRequest = [employeeName, department].filter(Boolean).join(" / ");
     const txnDate = dateOnlyIso(doc.occurredAt);
 
     return {
@@ -128,6 +131,13 @@ export class AssetMovementOfficialExportService {
     setLabelValue(sheet, 21, fields.issuedBy);
     setLabelValue(sheet, 23, fields.receivedBy);
     setLabelValue(sheet, 25, fields.dateLabel);
+
+    // ExcelJS writes useFirstPageNumber from firstPageNumber, ignoring the actual flag.
+    // Omitting the unused default preserves automatic numbering on read/write.
+    const pageSetup = sheet.pageSetup as typeof sheet.pageSetup & { useFirstPageNumber?: boolean };
+    if (!pageSetup.useFirstPageNumber && pageSetup.firstPageNumber === 1) {
+      delete pageSetup.firstPageNumber;
+    }
 
     const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
     const kind = doc.documentType === AssetMovementDocumentType.ISSUANCE ? "issuance" : "return";

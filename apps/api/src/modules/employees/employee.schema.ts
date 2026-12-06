@@ -62,7 +62,9 @@ export const employeeIdParamSchema = z.object({
 
 export const employeeDirectoryQuerySchema = z.object({
   search: z.string().trim().min(1).max(255),
-  searchBy: z.enum(["employeeNumber", "cnicNumber"]).optional(),
+  searchBy: z.enum(["all", "fullName", "employeeNumber", "phone", "cnicNumber", "email"]).default("all"),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
 export const employeeLookupQuerySchema = z.object({

@@ -38,17 +38,17 @@ export class UserAdminController {
   });
 
   create = asyncHandler(async (req: Request, res: Response) => {
-    const row = await this.service.create(req.body as CreateBody);
+    const row = await this.service.create(req.body as CreateBody, {actorUserId: req.principal?.userId, requestId: getRequestId(req)});
     sendSuccess(res, toPublicJson(stripUser(row)), { requestId: getRequestId(req) }, 201);
   });
 
   update = asyncHandler(async (req: Request, res: Response) => {
-    const row = await this.service.update(parseUserId(String(req.params.id)), req.body as UpdateBody);
+    const row = await this.service.update(parseUserId(String(req.params.id)), req.body as UpdateBody, {actorUserId: req.principal?.userId, requestId: getRequestId(req)});
     sendSuccess(res, toPublicJson(stripUser(row)), { requestId: getRequestId(req) });
   });
 
   setRoles = asyncHandler(async (req: Request, res: Response) => {
-    const row = await this.service.setRoles(parseUserId(String(req.params.id)), (req.body as RolesBody).roleKeys);
+    const row = await this.service.setRoles(parseUserId(String(req.params.id)), (req.body as RolesBody).roleKeys, {actorUserId: req.principal?.userId, requestId: getRequestId(req)});
     sendSuccess(res, toPublicJson(stripUser(row)), { requestId: getRequestId(req) });
   });
 

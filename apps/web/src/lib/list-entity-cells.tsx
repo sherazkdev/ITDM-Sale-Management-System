@@ -84,7 +84,7 @@ export function purchaseOrderListCell(po: PurchaseOrder) {
     <EntityIdentityCell
       icon={FileText}
       title={
-        <Link href={`/purchase-orders/${po.purchaseOrderId}`} className="hover:text-primary hover:underline">
+        <Link href={`${po.orderType === "LVO" ? "/low-value-orders" : "/purchase-orders"}/${po.purchaseOrderId}`} className="hover:text-primary hover:underline">
           {po.poNumber}
         </Link>
       }

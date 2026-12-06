@@ -2,7 +2,6 @@ import {
   LayoutDashboard,
   Users,
   Package,
-  FolderTree,
   History,
   ArrowLeftRight,
   Building2,
@@ -66,12 +65,6 @@ export const ITDMS_NAV: NavSection[] = [
         permission: PermissionKeys.assetsRead,
       },
       {
-        label: "Asset categories",
-        href: "/asset-categories",
-        icon: FolderTree,
-        permission: PermissionKeys.assetsRead,
-      },
-      {
         label: "Asset history",
         href: "/asset-history",
         icon: History,
@@ -97,6 +90,12 @@ export const ITDMS_NAV: NavSection[] = [
       {
         label: "Purchase orders",
         href: "/purchase-orders",
+        icon: FileText,
+        permission: PermissionKeys.purchaseOrdersRead,
+      },
+      {
+        label: "Low Value Orders",
+        href: "/low-value-orders",
         icon: FileText,
         permission: PermissionKeys.purchaseOrdersRead,
       },
@@ -141,7 +140,7 @@ export const ITDMS_NAV: NavSection[] = [
         permission: PermissionKeys.licensesRead,
       },
       {
-        label: "PO search",
+        label: "Global Search",
         href: "/search",
         icon: Search,
         permission: PermissionKeys.searchRead,

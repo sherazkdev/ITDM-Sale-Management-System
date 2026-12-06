@@ -50,7 +50,7 @@ describe("Prompt #26 — all expiry milestones (60…0)", () => {
       await request(app)
         .post("/api/v1/purchase-orders")
         .set(sessionRequestHeaders(cookie))
-        .send({
+        .send({ orderType: "PO",
           poNumber: `MIL-PO-${days}-${ts}`,
           vendorId,
           poDate: "2025-06-01",

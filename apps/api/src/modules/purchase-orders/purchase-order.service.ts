@@ -25,6 +25,8 @@ export type PurchaseOrderHeaderExtras = {
   quotationDate?: string | null;
   deliveryContact?: string | null;
   deliveryLocation?: string | null;
+  deliveryPeriod?: string | null;
+  incoterms?: string | null;
   termsNotes?: string | null;
   fxRateToUsd?: number | null;
   fxRateDate?: string | null;
@@ -49,6 +51,8 @@ function headerExtrasData(input: PurchaseOrderHeaderExtras) {
     "quotationReference",
     "deliveryContact",
     "deliveryLocation",
+    "deliveryPeriod",
+    "incoterms",
     "termsNotes",
     "fxRateSource",
   ] as const;
@@ -124,7 +128,7 @@ export class PurchaseOrderService {
       where: { purchaseOrderId },
       data: {
         totalAmount: total,
-        orderType: classification.orderType,
+        // Preserve the explicit or historical type when amounts/FX change.
         usdEquivalentAmount: classification.usdEquivalentAmount,
       },
     });
@@ -137,6 +141,7 @@ export class PurchaseOrderService {
 
   async createDraft(
     input: {
+      orderType: "PO" | "LVO";
       poNumber: string;
       vendorId: bigint;
       contractId?: bigint;
@@ -147,6 +152,9 @@ export class PurchaseOrderService {
     } & PurchaseOrderHeaderExtras,
     auditContext: { actorUserId?: bigint; requestId?: string },
   ) {
+    if (input.orderType !== "PO" && input.orderType !== "LVO") {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, "Select Purchase Order or Low Value Order", 422);
+    }
     await this.assertVendorContractMatch(input.vendorId, input.contractId);
     assertFxDocumented(input);
     const lineNumbers = new Set<number>();
@@ -161,6 +169,7 @@ export class PurchaseOrderService {
       const created = await runInTransaction(this.prisma, async (tx) => {
         const header = await tx.purchaseOrder.create({
           data: {
+            orderType: input.orderType,
             poNumber: input.poNumber.trim(),
             vendor: { connect: { vendorId: input.vendorId } },
             contract: input.contractId ? { connect: { contractId: input.contractId } } : undefined,

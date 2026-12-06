@@ -27,7 +27,8 @@ export type EmployeeLookupRecord = Pick<
 
 export type EmployeeDirectoryParams = {
   search: string;
-  searchBy?: "employeeNumber" | "cnicNumber";
+  searchBy?: "all" | "fullName" | "employeeNumber" | "phone" | "cnicNumber" | "email";
+  page?: number;
 };
 
 export type EmployeeDeletionCheck = {
@@ -61,6 +62,7 @@ export function fetchEmployees(params: EmployeeDirectoryParams): Promise<Paginat
   return apiGetPage<Employee>(
     `/employees${toQueryString({
       search: params.search,
+      page: params.page,
       searchBy: params.searchBy,
     })}`,
   );

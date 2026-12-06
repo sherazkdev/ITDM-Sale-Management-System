@@ -38,6 +38,7 @@ describe("createPurchaseOrderSchema", () => {
   it("requires 3-letter currency", () => {
     expect(
       createPurchaseOrderSchema.safeParse({
+        orderType: "PO",
         poNumber: "PO-1",
         vendorId: "1",
         poDate: "2026-02-01",
@@ -46,6 +47,7 @@ describe("createPurchaseOrderSchema", () => {
     ).toBe(true);
     expect(
       createPurchaseOrderSchema.safeParse({
+        orderType: "PO",
         poNumber: "PO-1",
         vendorId: "1",
         poDate: "2026-02-01",

@@ -1,5 +1,7 @@
 # Windows Standalone Installation Guide (ITDMS)
 
+**2026-12-05 update:** Consult `docs/acceptance/WINDOWS_DELIVERY_READINESS.md` before using historical instructions below. Full Windows offline installation/reboot is NOT verified. Scripts must be reviewed/signed under host policy. Build only in a fresh candidate folder, not over live acceptance artifacts. Packaging requires explicit original Issuance/Return workbook paths and excludes live data/secrets. Configure matching API/web ports and absolute storage/template paths; startup now fails before launching services if these runtime prerequisites are missing. No personal5433/default database may be used for rehearsal.
+
 **Audience:** IT operator installing on the client PC (Core i5 10th Gen, 16 GB RAM, 1 TB SSD)  
 **Scope:** Standalone operation without company LAN; domain/LAN later after approval  
 **Status:** Preparation document — **not client acceptance**; **not production-ready**

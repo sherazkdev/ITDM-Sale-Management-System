@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 Set-Location $RepoRoot
+if ($EnvFile -and -not (Test-Path -LiteralPath $EnvFile -PathType Leaf)) { throw "Requested EnvFile does not exist; refusing fallback to inherited configuration" }
 
 if ($EnvFile -and (Test-Path $EnvFile)) {
   Get-Content $EnvFile | ForEach-Object {
@@ -31,8 +32,14 @@ if (-not $env:BACKUP_DIR) {
   Write-Host "BACKUP_DIR default: $($env:BACKUP_DIR)"
 }
 if ($IncludeStorage) {
+  if (-not $env:STORAGE_ROOT -or -not (Test-Path -LiteralPath $env:STORAGE_ROOT -PathType Container)) { throw "IncludeStorage requires an existing explicit STORAGE_ROOT" }
   $env:ITDMS_BACKUP_INCLUDE_STORAGE = "1"
 }
 
-node (Join-Path $RepoRoot "scripts\backup-itdms.mjs")
-exit $LASTEXITCODE
+$logDir = Join-Path $env:BACKUP_DIR "logs"
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$runLog = Join-Path $logDir ("backup-" + [Guid]::NewGuid().ToString('N') + ".log")
+node (Join-Path $RepoRoot "scripts\backup-itdms.mjs") 2>&1 | Tee-Object -FilePath $runLog
+$backupExit = $LASTEXITCODE
+Write-Host "Backup log: $runLog"
+exit $backupExit

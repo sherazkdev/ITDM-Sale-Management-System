@@ -25,7 +25,7 @@ describe("Business Phase 2 — budget semantics", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(sessionRequestHeaders(cookie))
-      .send({
+      .send({ orderType: "PO",
         poNumber: `B2-PO-${ts}-${invoiceNo}`,
         vendorId: vendor.body.data.vendorId,
         poDate: "2026-06-01",

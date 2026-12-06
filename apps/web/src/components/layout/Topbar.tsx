@@ -13,7 +13,7 @@ import { useUIStore } from "@/stores/uiStore";
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   // Read-only PO search chrome is a navigation control, not a form field.
-  if (target.closest('[aria-label="Open PO search"]')) return false;
+  if (target.closest('[aria-label="Open Global Search"]')) return false;
   const tag = target.tagName;
   if (tag === "TEXTAREA" || tag === "SELECT") return true;
   if (tag === "INPUT") {
@@ -68,11 +68,11 @@ export function Topbar() {
       <div className="hidden min-w-0 md:block">
         <Input
           className="h-9 min-w-0"
-          placeholder="Search purchase order number…"
+          placeholder="Global Search…"
           leftIcon={<Search />}
           readOnly
           role="button"
-          aria-label="Open PO search"
+          aria-label="Open Global Search"
           onClick={() => router.push("/search")}
           onFocus={() => router.push("/search")}
           onKeyDown={(event) => {
@@ -94,7 +94,7 @@ export function Topbar() {
           variant="ghost"
           size="icon"
           className="md:hidden"
-          aria-label="Open PO search"
+          aria-label="Open Global Search"
           onClick={() => router.push("/search")}
         >
           <Search className="h-5 w-5 text-muted-foreground" />

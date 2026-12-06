@@ -29,8 +29,8 @@ describe("official templates bootstrap", () => {
   });
 
   it("decodes issuance/return b64 secret files with SHA-256 verification", async () => {
-    const issuanceSrc = path.join(repoRoot, "storage/client-templates/Issuance.xlsx");
-    const returnSrc = path.join(repoRoot, "storage/client-templates/Return.xlsx");
+    const issuanceSrc = process.env.ITDMS_ISSUANCE_TEMPLATE_PATH ?? path.join(repoRoot, "storage/client-templates/Issuance.xlsx");
+    const returnSrc = process.env.ITDMS_RETURN_TEMPLATE_PATH ?? path.join(repoRoot, "storage/client-templates/Return.xlsx");
     const issuanceB64 = (await fs.readFile(issuanceSrc)).toString("base64");
     const returnB64 = (await fs.readFile(returnSrc)).toString("base64");
     const secretsDir = path.join(tmp, "secrets");

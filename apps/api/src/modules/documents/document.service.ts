@@ -10,6 +10,7 @@ import { runInTransaction } from "../../shared/db/transaction.js";
 import type { AuditService } from "../../shared/audit/audit.service.js";
 import type { PrismaClient } from "@prisma/client";
 import type { AppEnv } from "../../shared/config/env.js";
+import { decodeDocumentContent } from "./decode-document-content.js";
 
 export class DocumentService {
   private readonly storage: FileStorageService;
@@ -43,12 +44,7 @@ export class DocumentService {
     }
     await assertDocumentOwnerExists(this.prisma, ownerType, input.ownerId);
 
-    let buffer: Buffer;
-    try {
-      buffer = Buffer.from(input.contentBase64, "base64");
-    } catch {
-      throw new AppError(ErrorCodes.BAD_REQUEST, "Invalid base64 content", 400);
-    }
+    const buffer = decodeDocumentContent(input.contentBase64);
     const stored = await this.storage.store({
       originalFileName: input.originalFileName,
       mimeType: input.mimeType,

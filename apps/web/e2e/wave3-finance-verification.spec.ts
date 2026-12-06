@@ -37,6 +37,7 @@ test.describe("Wave 3 — financial verification (UI + API)", () => {
     expect(vendor.status).toBe(201);
 
     const po = await apiPostEnvelope<{ purchaseOrderId: string }>(page, "/purchase-orders", {
+      orderType: "PO",
       poNumber,
       vendorId: vendor.json.data.vendorId,
       poDate: "2026-05-01",

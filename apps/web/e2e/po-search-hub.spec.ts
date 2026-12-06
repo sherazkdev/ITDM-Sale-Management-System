@@ -36,6 +36,7 @@ test.describe("PO search hub — field and non-asset regression", () => {
       "/purchase-orders",
       {
         poNumber,
+        orderType: "PO",
         vendorId: vendor.json.data.vendorId,
         poDate: "2026-07-01",
         currency: "USD",
@@ -105,7 +106,7 @@ test.describe("PO search hub — field and non-asset regression", () => {
   test("UI shows software name, employee number, and non-asset stock", async ({ page }) => {
     test.skip(!purchaseOrderId, "seed failed");
 
-    await page.goto("/search");
+    await page.goto("/search/order");
     await page.locator("#po-search").fill(poNumber);
     await page.getByRole("button", { name: /^search$/i }).click();
 

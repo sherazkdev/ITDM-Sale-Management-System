@@ -1,7 +1,7 @@
+/** Legacy threshold calculation; never authoritative for new or edited order types. */
 /**
- * Phase 03 — client-side PREVIEW of the server's LVO / PO rule (apps/api/src/shared/domain/po-classification.ts).
- * The server classifies authoritatively from saved lines using Decimal; this preview works in integer
- * cents so the boundary (USD 1,999.99 vs 2,000.00) matches for ordinary 2-decimal inputs.
+ * Retained legacy calculation for compatibility and currency previews. New order types
+ * are explicit; callers must not use this calculation to choose or change a stored type.
  */
 export const LVO_THRESHOLD_USD_CENTS = 200_000;
 
@@ -87,7 +87,7 @@ export function orderTypeDisplay(orderType: "LVO" | "PO" | null | undefined, bas
   if (orderType === "LVO") return "LVO — Low Value Order";
   if (orderType === "PO") return "PO — Standard Purchase Order";
   if (basis === "FX_REQUIRED") return "Needs manual FX rate";
-  return "Not classified (no lines)";
+  return "Historical type not recorded";
 }
 
 export function centsToAmount(cents: number): number {

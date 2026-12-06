@@ -13,9 +13,11 @@ Set-Location $RepoRoot
 
 Write-Host "Installing dependencies (npm ci)..."
 npm ci
+if ($LASTEXITCODE -ne 0) { throw "npm ci failed; build and migrations not attempted" }
 
 Write-Host "Building API and Web..."
 npm run build
+if ($LASTEXITCODE -ne 0) { throw "Production build failed; migrations not attempted" }
 
 if ($RunMigrations) {
   if (-not $ApiEnvFile) {
