@@ -38,31 +38,30 @@ if (!backupFile || !existsSync(backupFile)) {
   process.exit(1);
 }
 
-const container = process.env.ITDMS_PG_CONTAINER ?? "itdms-postgres";
+const container = process.env.ITDMS_PG_CONTAINER;
+const sql = readFileSync(backupFile, "utf8");
+if (!sql.includes("PostgreSQL database dump")) throw new Error("Invalid backup header");
 const pgUser = process.env.ITDMS_PG_USER ?? "itdms";
-const restoreDb = process.env.ITDMS_RESTORE_DB ?? "itdms_restore_test";
-const adminUrl =
-  process.env.ITDMS_PG_ADMIN_URL ??
-  `postgresql://${pgUser}:itdms_dev_password@127.0.0.1:5433/postgres`;
+const restoreDb = process.env.ITDMS_RESTORE_DB;
+const adminUrl = process.env.ITDMS_PG_ADMIN_URL;
+if (!container || !adminUrl || !restoreDb || !/^itdms_restore_[a-z0-9_]+$/.test(restoreDb)) {
+  throw new Error("Explicit ITDMS_PG_CONTAINER, ITDMS_PG_ADMIN_URL and new itdms_restore_* target required");
+}
+const targetUrl = new URL(adminUrl);
+const inspect = spawnSync("docker", ["inspect", container, "--format", "{{json .NetworkSettings.Ports}}"], {encoding: "utf8"});
+if (inspect.status !== 0) throw new Error("Cannot verify restore container");
+const bindings = JSON.parse(inspect.stdout)?.["5432/tcp"] ?? [];
+if (!["127.0.0.1", "localhost"].includes(targetUrl.hostname) || !bindings.some(b => b.HostPort === (targetUrl.port || "5432") && ["127.0.0.1", "0.0.0.0", ""].includes(b.HostIp))) throw new Error("Restore endpoint/container mismatch");
 
 const started = Date.now();
 
 const admin = new pg.Client({ connectionString: adminUrl });
 try {
   await admin.connect();
-  await admin
-    .query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1`, [restoreDb])
-    .catch(() => undefined);
-  await admin.query(`DROP DATABASE IF EXISTS ${quoteIdent(restoreDb)}`);
+  if ((await admin.query("SELECT 1 FROM pg_database WHERE datname=$1", [restoreDb])).rowCount) throw new Error("Restore target already exists; refusing to overwrite or disconnect users");
   await admin.query(`CREATE DATABASE ${quoteIdent(restoreDb)} OWNER ${quoteIdent(pgUser)}`);
 } finally {
   await admin.end().catch(() => undefined);
-}
-
-const sql = readFileSync(backupFile, "utf8");
-if (!sql.includes("PostgreSQL database dump")) {
-  log("restore_failed", { reason: "Invalid backup header" });
-  process.exit(1);
 }
 
 const restore = dockerExec(["psql", "-U", pgUser, "-d", restoreDb, "-v", "ON_ERROR_STOP=1"], sql);
@@ -74,7 +73,8 @@ if (restore.status !== 0) {
   process.exit(1);
 }
 
-const verifyUrl = `postgresql://${pgUser}:itdms_dev_password@127.0.0.1:5433/${restoreDb}`;
+targetUrl.pathname = `/${restoreDb}`;
+const verifyUrl = targetUrl.toString();
 const client = new pg.Client({ connectionString: verifyUrl });
 const counts = {};
 let documentSample = [];

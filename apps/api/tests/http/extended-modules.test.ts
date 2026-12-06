@@ -79,7 +79,7 @@ describe("P12–P18 extended modules", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(sessionRequestHeaders(cookie))
-      .send({
+      .send({ orderType: "PO",
         poNumber: `PO-DOC-${ts}`,
         vendorId: vendor.body.data.vendorId,
         poDate: "2026-05-01",

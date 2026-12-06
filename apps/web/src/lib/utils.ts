@@ -60,6 +60,11 @@ export function formatCurrency(
   currency = "USD",
   locale = "en-US",
 ): string {
+  // A live form can contain a partial currency code while the user edits it.
+  // Keep the entered code visible; validation still prevents saving it.
+  if (!/^[A-Za-z]{3}$/.test(currency)) {
+    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)} ${currency}`.trim();
+  }
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,

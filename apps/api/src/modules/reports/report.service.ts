@@ -205,16 +205,17 @@ export class ReportService {
     return this.formatTabular("budget-utilization", header, rows, format);
   }
 
-  async purchaseOrders(format: ExportFormat, filters?: { status?: string }) {
+  async purchaseOrders(format: ExportFormat, filters?: { status?: string; orderType?: string }) {
     const pos = await this.prisma.purchaseOrder.findMany({
-      where: filters?.status ? { status: filters.status } : undefined,
+      where: { ...(filters?.status ? { status: filters.status } : {}), ...(filters?.orderType ? { orderType: filters.orderType === "REVIEW" ? null : filters.orderType } : {}) },
       include: { vendor: true },
       orderBy: { poNumber: "asc" },
     });
-    const header = ["poNumber", "vendor", "status", "totalAmount", "currency", "validUntil"];
+    const header = ["poNumber", "vendor", "orderType", "status", "totalAmount", "currency", "validUntil"];
     const rows = pos.map((p) => [
       p.poNumber,
       p.vendor.vendorName,
+      p.orderType ?? "Legacy - review",
       p.status,
       String(p.totalAmount),
       p.currency,

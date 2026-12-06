@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
+import { UserAdminService } from "../../apps/api/src/modules/users/user.service.js";
+import { AppError } from "../../apps/api/src/shared/errors/app-error.js";
+
+const url = new URL(process.env.DATABASE_URL ?? "");
+assert.equal(url.hostname, "127.0.0.1"); assert.equal(url.port,"55448"); assert.equal(url.pathname,"/itdms_e2e_utf8");
+const db = new PrismaClient();
+const service = new UserAdminService(db);
+const prefix = `audit-acceptance-${Date.now()}`;
+const password = "DisposableFixtureOnly!123";
+let passed = 0;
+const pass = (name: string) => {passed++; console.log(`PASS ${name}`);};
+try {
+  const dir = await db.$queryRaw<{data_directory:string}[]>`SHOW data_directory`;
+  assert.equal(dir[0]?.data_directory.replaceAll("\\","/"),"D:/ITDM-Sale-Management-safe-integration/.reference/acceptance-20261204-pg");
+  const actor = await db.user.findUniqueOrThrow({where:{username:"admin.dev"}});
+  const ctx = {actorUserId:actor.userId, requestId:prefix};
+  const role = await db.role.create({data:{roleKey:prefix,displayName:prefix}});
+  const user = await service.create({username:prefix,displayName:"Audit fixture",password,email:`${prefix}@example.test`,roleKeys:[role.roleKey]},ctx);
+  const logs = () => db.auditLog.findMany({where:{targetType:"user",targetId:String(user.userId),requestId:prefix}});
+  assert.equal((await logs())[0]?.action,"user.create");
+  assert.equal((await logs())[0]?.actorUserId,actor.userId);
+  assert.ok(!JSON.stringify((await logs()).map(r=>r.metadata)).includes(password));
+  pass("create audit persists atomically without password metadata");
+  const session = await db.session.create({data:{userId:user.userId,tokenHash:randomBytes(32).toString("hex"),expiresAt:new Date(Date.now()+3600000)}});
+  await service.update(user.userId,{displayName:"Edited fixture",isActive:false},ctx);
+  assert.equal((await db.user.findUniqueOrThrow({where:{userId:user.userId}})).displayName,"Edited fixture");
+  assert.ok((await db.session.findUniqueOrThrow({where:{sessionId:session.sessionId}})).revokedAt);
+  assert.ok((await logs()).some(r=>r.action==="user.update"));
+  pass("deactivation persists, audits and revokes fixture session");
+  await service.setRoles(user.userId,[],ctx);
+  assert.equal(await db.userRole.count({where:{userId:user.userId}}),0);
+  assert.ok((await logs()).some(r=>r.action==="user.roles.update"));
+  pass("role removal persists and is audited");
+  const invalidActorName = `${prefix}-rollback`;
+  await assert.rejects(service.create({username:invalidActorName,displayName:"Must roll back",password,roleKeys:[role.roleKey]},{actorUserId:-1n}));
+  assert.equal(await db.user.count({where:{username:invalidActorName}}),0);
+  pass("audit foreign-key failure rolls back user creation");
+  const other = await service.create({username:`${prefix}-other`,displayName:"Other fixture",password,email:`other-${prefix}@example.test`,roleKeys:[role.roleKey]},ctx);
+  await assert.rejects(service.update(other.userId,{email:user.email!},ctx),e=>e instanceof AppError && e.statusCode===409);
+  assert.equal((await db.user.findUniqueOrThrow({where:{userId:other.userId}})).email,other.email);
+  pass("duplicate email is actionable409 and preserves prior data");
+  console.log(JSON.stringify({passed,failed:0,scope:"source service + real acceptance PostgreSQL; running HTTP API unchanged"}));
+} finally {await db.$disconnect();}

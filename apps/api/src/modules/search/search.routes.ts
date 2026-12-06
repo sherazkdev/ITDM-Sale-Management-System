@@ -11,6 +11,7 @@ export function createSearchRouter(deps: {
   const router = Router();
   const authenticate = createAuthenticate(deps.authService);
 
+  router.get("/", authenticate, requirePermission(PermissionKeys.searchRead), deps.searchController.global);
   router.get(
     "/purchase-orders/:poNumber",
     authenticate,

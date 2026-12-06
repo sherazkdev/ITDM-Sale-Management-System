@@ -39,6 +39,8 @@ export type PurchaseOrder = {
   quotationDate?: string | null;
   deliveryContact?: string | null;
   deliveryLocation?: string | null;
+  deliveryPeriod?: string | null;
+  incoterms?: string | null;
   termsNotes?: string | null;
   lines?: PurchaseOrderLine[];
   vendor?: { vendorId: string; vendorName: string };
@@ -66,6 +68,7 @@ export type InvoiceSummary = {
 
 function cleanCreateBody(input: CreatePurchaseOrderInput) {
   const body: Record<string, unknown> = {
+    orderType: input.orderType,
     poNumber: input.poNumber.trim(),
     vendorId: input.vendorId,
     poDate: input.poDate,
@@ -79,6 +82,8 @@ function cleanCreateBody(input: CreatePurchaseOrderInput) {
     "quotationDate",
     "deliveryContact",
     "deliveryLocation",
+    "deliveryPeriod",
+    "incoterms",
     "termsNotes",
     "fxRateDate",
     "fxRateSource",
@@ -124,7 +129,7 @@ export function fetchPurchaseOrderInvoices(id: string) {
 }
 
 export function createPurchaseOrderDraft(input: CreatePurchaseOrderInput) {
-  return apiPost<PurchaseOrder>("/purchase-orders", cleanCreateBody(input));
+  return apiPost<PurchaseOrder>(input.orderType === "LVO" ? "/low-value-orders" : "/purchase-orders", cleanCreateBody(input));
 }
 
 export function updatePurchaseOrderDraft(id: string, input: UpdatePurchaseOrderInput) {

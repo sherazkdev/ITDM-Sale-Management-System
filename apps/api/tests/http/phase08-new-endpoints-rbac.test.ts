@@ -41,7 +41,7 @@ describe("Phase 08 — RBAC on new endpoints", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(A)
-      .send({
+      .send({ orderType: "PO",
         poNumber,
         vendorId: vendor.body.data.vendorId,
         contractId,
@@ -101,7 +101,7 @@ describe("Phase 08 — RBAC on new endpoints", () => {
     expect(hub.body.data.budget).toBeNull();
     expect(hub.body.data.invoiceFinancials).toEqual([]);
     // the order type itself is not money and stays visible for operations
-    expect(hub.body.data.purchaseOrder.orderType).toBe("LVO");
+    expect(hub.body.data.purchaseOrder.orderType).toBe("PO");
     expect(String(poId)).toBeTruthy();
   });
 });

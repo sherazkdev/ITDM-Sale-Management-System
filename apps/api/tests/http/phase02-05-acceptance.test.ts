@@ -102,16 +102,16 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
     });
   });
 
-  describe("Phase 03 — PO / LVO classification from saved lines", () => {
-    it("classifies from line totals: 1,999.99 → LVO, then 2,000.00 → PO; empty header stays unclassified", async () => {
+  describe("Phase 03 — Explicit PO / LVO types with saved totals", () => {
+    it("preserves explicit PO type before and after crossing the former threshold", async () => {
       const ts = Date.now();
       const vendorId = await vendor(ts);
       const po = await request(app)
         .post("/api/v1/purchase-orders")
         .set(H())
-        .send({ poNumber: `LVO-${ts}`, vendorId, poDate: "2026-11-01", currency: "USD" })
+        .send({ orderType: "PO", poNumber: `LVO-${ts}`, vendorId, poDate: "2026-11-01", currency: "USD" })
         .expect(201);
-      expect(po.body.data.orderType).toBeNull();
+      expect(po.body.data.orderType).toBe("PO");
       const poId = po.body.data.purchaseOrderId as string;
       await request(app)
         .post(`/api/v1/purchase-orders/${poId}/lines`)
@@ -119,7 +119,7 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
         .send({ lineNumber: 1, description: "Toner", lineType: "goods", unitOfMeasure: "EA", quantity: 1, unitPrice: 1999.99 })
         .expect(200);
       let got = await request(app).get(`/api/v1/purchase-orders/${poId}`).set(H()).expect(200);
-      expect(got.body.data.orderType).toBe("LVO");
+      expect(got.body.data.orderType).toBe("PO");
       expect(Number(got.body.data.totalAmount)).toBe(1999.99);
 
       await request(app)
@@ -141,7 +141,7 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
       const noRate = await request(app)
         .post("/api/v1/purchase-orders")
         .set(H())
-        .send({
+        .send({ orderType: "PO",
           poNumber: `PKR-${ts}`,
           vendorId,
           poDate: "2026-11-01",
@@ -149,7 +149,7 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
           lines: [{ lineNumber: 1, description: "Service", lineType: "service", quantity: 1, unitPrice: 500000 }],
         })
         .expect(201);
-      expect(noRate.body.data.orderType).toBeNull();
+      expect(noRate.body.data.orderType).toBe("PO");
       expect(Number(noRate.body.data.totalAmount)).toBe(500000);
 
       // A rate without date/source is refused.
@@ -163,7 +163,7 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
         .set(H())
         .send({ fxRateToUsd: 0.0036, fxRateDate: "2026-11-01", fxRateSource: "Finance manual rate" })
         .expect(200);
-      expect(withRate.body.data.orderType).toBe("LVO");
+      expect(withRate.body.data.orderType).toBe("PO");
       expect(Number(withRate.body.data.usdEquivalentAmount)).toBe(1800);
     });
 
@@ -173,7 +173,7 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
       await request(app)
         .post("/api/v1/purchase-orders")
         .set(H())
-        .send({
+        .send({ orderType: "PO",
           poNumber: `DUPL-${ts}`,
           vendorId,
           poDate: "2026-11-01",
@@ -201,7 +201,7 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
       const po = await request(app)
         .post("/api/v1/purchase-orders")
         .set(H())
-        .send({
+        .send({ orderType: "PO",
           poNumber: `CPO-${ts}`,
           vendorId,
           contractId,
@@ -281,7 +281,7 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
       const po = await request(app)
         .post("/api/v1/purchase-orders")
         .set(H())
-        .send({
+        .send({ orderType: "PO",
           poNumber: `OVRPO-${ts}`,
           vendorId,
           contractId: c.body.data.contractId,
@@ -326,7 +326,7 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
       const po = await request(app)
         .post("/api/v1/purchase-orders")
         .set(H())
-        .send({ poNumber: `MMPO-${ts}`, vendorId, contractId: c1.body.data.contractId, poDate: "2026-02-01", currency: "USD" })
+        .send({ orderType: "PO", poNumber: `MMPO-${ts}`, vendorId, contractId: c1.body.data.contractId, poDate: "2026-02-01", currency: "USD" })
         .expect(201);
       await request(app)
         .post("/api/v1/invoices")
@@ -349,7 +349,7 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
       const po = await request(app)
         .post("/api/v1/purchase-orders")
         .set(H())
-        .send({ poNumber: `MNT-${ts}`, vendorId, poDate: "2026-01-01", currency: "USD" })
+        .send({ orderType: "PO", poNumber: `MNT-${ts}`, vendorId, poDate: "2026-01-01", currency: "USD" })
         .expect(201);
       const sched = await request(app)
         .post("/api/v1/maintenance-schedules")
@@ -436,7 +436,7 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
       const po = await request(app)
         .post("/api/v1/purchase-orders")
         .set(H())
-        .send({ poNumber: `MXPO-${ts}`, vendorId, poDate: "2026-01-01", currency: "USD" })
+        .send({ orderType: "PO", poNumber: `MXPO-${ts}`, vendorId, poDate: "2026-01-01", currency: "USD" })
         .expect(201);
       await request(app)
         .post("/api/v1/maintenance-schedules")
@@ -502,7 +502,7 @@ describe("Phases 02–05 acceptance (assets, PO/LVO, contracts, quarterly mainte
       const po = await request(app)
         .post("/api/v1/purchase-orders")
         .set(H())
-        .send({ poNumber: `LIC-${ts}`, vendorId: v2, poDate: "2026-01-01", currency: "USD" })
+        .send({ orderType: "PO", poNumber: `LIC-${ts}`, vendorId: v2, poDate: "2026-01-01", currency: "USD" })
         .expect(201);
       const lic = await request(app)
         .post("/api/v1/software-licenses")

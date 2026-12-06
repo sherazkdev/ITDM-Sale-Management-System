@@ -111,6 +111,15 @@ export function createApiRouter(controllers: ApplicationControllers): Router {
     }),
   );
   router.use(
+    "/low-value-orders",
+    createPurchaseOrderRouter({
+      orderType: "LVO",
+      purchaseOrderController: controllers.purchaseOrderController,
+      invoiceController: controllers.invoiceController,
+      authService: controllers.authService,
+    }),
+  );
+  router.use(
     "/",
     createAssetMovementRouter({
       assetMovementController: controllers.assetMovementController,

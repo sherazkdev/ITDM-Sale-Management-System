@@ -56,7 +56,7 @@ describe("Prompt #25 — finance RBAC", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(sessionRequestHeaders(adminCookie))
-      .send({
+      .send({ orderType: "PO",
         poNumber: `PO-RBAC-${ts}`,
         vendorId: vendor.body.data.vendorId,
         poDate: "2026-02-01",

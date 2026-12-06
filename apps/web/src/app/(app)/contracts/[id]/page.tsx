@@ -90,8 +90,8 @@ export default function ContractDetailPage() {
     values: contract
       ? {
           vendorId: contract.vendorId,
-          startDate: contract.startDate,
-          expiryDate: contract.expiryDate,
+          startDate: contract.startDate.slice(0, 10),
+          expiryDate: contract.expiryDate.slice(0, 10),
           contractValue:
             contract.contractValue != null ? Number(contract.contractValue) : undefined,
           renewalStatus: contract.renewalStatus ?? "",
@@ -371,6 +371,9 @@ export default function ContractDetailPage() {
                 <Input id="edit-renewal" {...editForm.register("renewalStatus")} />
               </div>
             </div>
+            {Object.entries(editForm.formState.errors).map(([field, error]) => (
+              <p key={field} role="alert" className="text-sm text-destructive">{field}: {error?.message}</p>
+            ))}
             <DialogFooter className="gap-2 sm:gap-0">
               <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
                 Cancel

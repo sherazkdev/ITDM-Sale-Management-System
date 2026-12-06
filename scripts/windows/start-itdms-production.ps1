@@ -31,9 +31,29 @@ Get-Content $ApiEnvFile | ForEach-Object {
 
 $env:PORT = "$ApiPort"
 $env:NODE_ENV = "production"
+if (-not $env:ITDMS_ISSUANCE_TEMPLATE_PATH) { $env:ITDMS_ISSUANCE_TEMPLATE_PATH = Join-Path $PackageRoot "data\client-templates\Issuance.xlsx" }
+if (-not $env:ITDMS_RETURN_TEMPLATE_PATH) { $env:ITDMS_RETURN_TEMPLATE_PATH = Join-Path $PackageRoot "data\client-templates\Return.xlsx" }
+foreach ($templatePath in @($env:ITDMS_ISSUANCE_TEMPLATE_PATH, $env:ITDMS_RETURN_TEMPLATE_PATH)) {
+  if (-not (Test-Path -LiteralPath $templatePath -PathType Leaf)) { throw "Official workbook template missing; configure template paths before startup" }
+}
 # Offline client PC: no outbound telemetry from Next.js.
 $env:NEXT_TELEMETRY_DISABLED = "1"
 # Reminder scheduler (expiry + quarterly maintenance) runs in-process in production unless config\api.env sets ITDMS_SCHEDULED_JOBS=0.
+
+$webEnvPath = Join-Path $PackageRoot "config\web.env.local"
+$env:ITDMS_API_URL = "http://127.0.0.1:${ApiPort}"
+if (Test-Path -LiteralPath $webEnvPath) {
+  Get-Content -LiteralPath $webEnvPath | ForEach-Object {
+    if ($_ -match "^\s*ITDMS_API_URL=") { $env:ITDMS_API_URL = ($_ -split "=", 2)[1].Trim().Trim('"') }
+  }
+}
+$proxyUri = [Uri]$env:ITDMS_API_URL
+if ($proxyUri.Host -notin @('127.0.0.1','localhost') -or $proxyUri.Port -ne $ApiPort) {
+  throw "web.env.local ITDMS_API_URL must match the local ApiPort before either service starts"
+}
+foreach ($artifact in @('apps\api\dist\index.js','apps\web\.next\BUILD_ID','node_modules\next\dist\bin\next')) {
+  if (-not (Test-Path -LiteralPath (Join-Path $appRoot $artifact))) { throw "Packaged runtime artifact missing: $artifact" }
+}
 
 $apiPidFile = Join-Path $logs "itdms-api.pid"
 $webPidFile = Join-Path $logs "itdms-web.pid"
@@ -44,14 +64,22 @@ if (Test-Path $apiPidFile) {
   }
 }
 
-& (Join-Path $PSScriptRoot "wait-postgres.ps1") -Port 5433
+if (-not $env:DATABASE_URL) { throw "DATABASE_URL is required" }
+$databaseUri = [Uri]$env:DATABASE_URL
+if ($databaseUri.Scheme -notin @('postgres', 'postgresql') -or -not $databaseUri.Host) {
+  throw "DATABASE_URL must identify a PostgreSQL host"
+}
+$databasePort = if ($databaseUri.Port -gt 0) { $databaseUri.Port } else { 5432 }
+& (Join-Path $PSScriptRoot "wait-postgres.ps1") -DbHost $databaseUri.Host -Port $databasePort
 
 $apiLog = Join-Path $logs "api.stdout.log"
 $apiErr = Join-Path $logs "api.stderr.log"
-$apiProc = Start-Process -FilePath "node" -ArgumentList "dist/index.js" `
+$apiEntry = Join-Path $appRoot "apps\api\dist\index.js"
+$apiProc = Start-Process -FilePath "node" -ArgumentList ('"' + $apiEntry + '"') `
   -WorkingDirectory (Join-Path $appRoot "apps\api") `
   -RedirectStandardOutput $apiLog -RedirectStandardError $apiErr -PassThru -WindowStyle Hidden
 $apiProc.Id | Set-Content $apiPidFile
+@{ pid=$apiProc.Id; startedUtc=$apiProc.StartTime.ToUniversalTime().ToString('o'); entryPath=$apiEntry } | ConvertTo-Json | Set-Content ($apiPidFile + '.json')
 
 Start-Sleep -Seconds 2
 $ready = $null
@@ -65,16 +93,6 @@ for ($i = 0; $i -lt 20; $i++) {
 }
 if (-not $ready.success) { throw "API health failed after wait" }
 
-$webEnvPath = Join-Path $PackageRoot "config\web.env.local"
-if (Test-Path $webEnvPath) {
-  Get-Content $webEnvPath | ForEach-Object {
-    if ($_ -match "^\s*ITDMS_API_URL=") {
-      $env:ITDMS_API_URL = ($_ -split "=", 2)[1].Trim().Trim('"')
-    }
-  }
-} else {
-  $env:ITDMS_API_URL = "http://127.0.0.1:${ApiPort}"
-}
 $env:PORT = "$WebPort"
 $webLog = Join-Path $logs "web.stdout.log"
 $webErr = Join-Path $logs "web.stderr.log"
@@ -83,10 +101,11 @@ $nextCli = Join-Path $appRoot "node_modules\next\dist\bin\next"
 if (-not (Test-Path $nextCli)) {
   Write-Error "Packaged Next.js binary missing at $nextCli — re-run assemble-offline-package after npm ci && build"
 }
-$webProc = Start-Process -FilePath "node" -ArgumentList $nextCli, "start", "-p", "$WebPort" `
+$webProc = Start-Process -FilePath "node" -ArgumentList ('"' + $nextCli + '"'), "start", "-p", "$WebPort" `
   -WorkingDirectory $webCwd `
   -RedirectStandardOutput $webLog -RedirectStandardError $webErr -PassThru -WindowStyle Hidden
 $webProc.Id | Set-Content $webPidFile
+@{ pid=$webProc.Id; startedUtc=$webProc.StartTime.ToUniversalTime().ToString('o'); entryPath=$nextCli } | ConvertTo-Json | Set-Content ($webPidFile + '.json')
 
 Write-Host "API PID $($apiProc.Id) port $ApiPort | Web PID $($webProc.Id) port $WebPort"
 Write-Host "Browser: http://127.0.0.1:${WebPort}"

@@ -24,7 +24,7 @@ describe("Invoice list search and paymentStatus filters", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(headers)
-      .send({
+      .send({ orderType: "PO",
         poNumber: `INV-LIST-PO-${ts}`,
         vendorId: vendor.body.data.vendorId,
         poDate: "2026-05-01",

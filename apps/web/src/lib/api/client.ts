@@ -85,7 +85,8 @@ export async function apiFetch<T>(path: string, init?: ApiFetchOptions): Promise
       credentials: typeof window !== "undefined" ? "include" : init?.credentials,
       cache: "no-store",
     });
-  } catch {
+  } catch (error) {
+    if (init?.signal?.aborted) throw error;
     throw new ApiClientError("Network error — check your connection and try again.", 0, "NETWORK_ERROR");
   }
 
@@ -200,7 +201,8 @@ export async function apiFetchBinary(
       credentials: typeof window !== "undefined" ? "include" : init?.credentials,
       cache: "no-store",
     });
-  } catch {
+  } catch (error) {
+    if (init?.signal?.aborted) throw error;
     throw new ApiClientError("Network error — check your connection and try again.", 0, "NETWORK_ERROR");
   }
 

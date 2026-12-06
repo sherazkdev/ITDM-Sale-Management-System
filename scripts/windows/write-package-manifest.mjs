@@ -4,15 +4,19 @@
  * Usage: node scripts/windows/write-package-manifest.mjs <packageRoot>
  */
 import { createHash } from "node:crypto";
-import { createReadStream, readdirSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, readdirSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
 
 const root = resolve(process.argv[2] ?? ".");
+for (const required of ["apps/api/dist/index.js", "apps/web/.next/BUILD_ID", "apps/api/prisma/schema.prisma", "package-lock.json", "node_modules/next/dist/bin/next", "../data/client-templates/Issuance.xlsx", "../data/client-templates/Return.xlsx"]) {
+  if (!existsSync(join(root, required))) throw new Error(`Package incomplete: missing ${required}`);
+}
 const includeRoots = [
   "apps/api/dist",
   "apps/api/prisma/migrations",
+  "apps/api/prisma/schema.prisma",
   "apps/web/.next",
   "package.json",
   "package-lock.json",
@@ -32,6 +36,7 @@ function sha256File(path) {
 }
 
 async function walk(rel) {
+  if (rel.replace(/\\/g, "/") === "deploy/windows/PACKAGE-MANIFEST.json") return [];
   const full = join(root, rel);
   try {
     const st = statSync(full);
@@ -60,6 +65,7 @@ const manifest = {
   algorithm: "sha256",
   fileCount: files.length,
   files,
+  officialTemplates: await Promise.all(["Issuance.xlsx", "Return.xlsx"].map(async name => ({name, sha256: await sha256File(join(root,"../data/client-templates",name))}))),
 };
 
 const outPath = join(root, "deploy", "windows", "PACKAGE-MANIFEST.json");

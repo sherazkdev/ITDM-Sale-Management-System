@@ -135,6 +135,10 @@ export class EmployeeService {
     return this.repository.findById(employeeId);
   }
 
+  search(search: string, field: string, personal: boolean, page: number, pageSize: number) {
+    return this.repository.search(search, field, personal, page, pageSize);
+  }
+
   findExact(searchBy: "employeeNumber" | "cnicNumber", search: string) {
     return searchBy === "cnicNumber"
       ? this.repository.findByCnicNumber(search)

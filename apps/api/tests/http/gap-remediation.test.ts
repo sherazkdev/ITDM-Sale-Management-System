@@ -46,7 +46,7 @@ describe("Gap remediation — budget, search, documents, exports", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(sessionRequestHeaders(cookie))
-      .send({
+      .send({ orderType: "PO",
         poNumber: `PO-B-${ts}`,
         vendorId: vendor.body.data.vendorId,
         poDate: "2026-03-01",
@@ -96,7 +96,7 @@ describe("Gap remediation — budget, search, documents, exports", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(sessionRequestHeaders(cookie))
-      .send({
+      .send({ orderType: "PO",
         poNumber: `PO-S-${ts}`,
         vendorId: vendor.body.data.vendorId,
         poDate: "2026-04-01",
@@ -140,7 +140,7 @@ describe("Gap remediation — budget, search, documents, exports", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(sessionRequestHeaders(cookie))
-      .send({
+      .send({ orderType: "PO",
         poNumber: `PO-I-${ts}`,
         vendorId: vendor.body.data.vendorId,
         poDate: "2026-04-01",

@@ -17,8 +17,14 @@ import { scheduleDueState, todayInTimeZone } from "../../shared/domain/calendar-
 const SEARCH_BUDGET_SEMANTICS =
   "Allocation figures match the Budget module: Utilized = posted invoices (USD), Actual = payments (USD), Remaining = Allocated − Utilized. Payments never reduce Remaining a second time. 'This PO' shows this order's own posted and paid amounts.";
 
+import { globalSearch } from "./global-search.js";
+
 export class SearchService {
   constructor(private readonly prisma: PrismaClient) {}
+
+  search(input: Parameters<typeof globalSearch>[1], permissions: Set<string>) {
+    return globalSearch(this.prisma, input, permissions);
+  }
 
   async byPurchaseOrderNumber(poNumber: string, viewerPermissions?: Set<string>) {
     const po = await this.prisma.purchaseOrder.findUnique({

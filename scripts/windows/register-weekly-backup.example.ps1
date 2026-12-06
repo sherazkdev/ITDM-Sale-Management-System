@@ -8,7 +8,9 @@ param(
 
 $script = Join-Path $PackageRoot "install\scripts\run-scheduled-backup.ps1"
 $envFile = Join-Path $PackageRoot "config\api.env"
-$action = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$script`" -EnvFile `"$envFile`" -IncludeStorage"
+$appRoot = Join-Path $PackageRoot "app"
+$arguments = "-NoProfile -File `"$script`" -RepoRoot `"$appRoot`" -EnvFile `"$envFile`" -IncludeStorage"
+$action = "powershell.exe $arguments"
 
 Write-Host "Weekly backup action:"
 Write-Host $action
@@ -20,6 +22,7 @@ if (-not $Register) {
 }
 
 $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 2am
-$act = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -EnvFile `"$envFile`" -IncludeStorage"
-Register-ScheduledTask -TaskName $TaskName -Action $act -Trigger $trigger -User $RunAsUser -RunLevel Highest
+$act = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arguments -WorkingDirectory $appRoot
+$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+Register-ScheduledTask -TaskName $TaskName -Action $act -Trigger $trigger -Settings $settings -User $RunAsUser -RunLevel Limited
 Write-Host "Registered $TaskName"

@@ -53,6 +53,7 @@ const pg = new EmbeddedPostgres({
   user: "itdms",
   password: process.env.ITDMS_TEST_PG_PASSWORD ?? "itdms_test_only_password",
   persistent: true,
+  initdbFlags: ["--encoding=UTF8", "--locale=C"],
   onLog: () => undefined,
 });
 

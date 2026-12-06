@@ -29,6 +29,7 @@ test.describe("Wave 3 — inventory (asset vs non-asset)", () => {
       "/purchase-orders",
       {
         poNumber: `W3-PO-ST-${ts}`,
+        orderType: "PO",
         vendorId: vendor.json.data.vendorId,
         poDate: "2026-06-01",
         currency: "USD",

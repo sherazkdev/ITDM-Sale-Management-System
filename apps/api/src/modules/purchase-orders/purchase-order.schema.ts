@@ -18,6 +18,8 @@ const headerExtras = {
   quotationDate: dateOnly.nullable().optional(),
   deliveryContact: z.string().max(255).nullable().optional(),
   deliveryLocation: z.string().max(255).nullable().optional(),
+  deliveryPeriod: z.string().max(255).nullable().optional(),
+  incoterms: z.string().max(128).nullable().optional(),
   termsNotes: z.string().max(8000).nullable().optional(),
   /** Manual FX: 1 unit of PO currency = fxRateToUsd USD. Never fetched automatically. */
   fxRateToUsd: z.coerce.number().positive().nullable().optional(),
@@ -26,7 +28,8 @@ const headerExtras = {
 };
 
 export const createPurchaseOrderSchema = z.object({
-  poNumber: z.string().min(1).max(64),
+  orderType: z.enum(["PO", "LVO"]),
+  poNumber: z.string().trim().min(1).max(64),
   vendorId: z.coerce.bigint(),
   contractId: z.coerce.bigint().optional(),
   poDate: dateOnly,
@@ -37,6 +40,7 @@ export const createPurchaseOrderSchema = z.object({
 });
 
 export const updatePurchaseOrderSchema = z.object({
+  orderType: z.never().optional(),
   poDate: dateOnly.optional(),
   currency: z.string().length(3).optional(),
   contractId: z.coerce.bigint().nullable().optional(),

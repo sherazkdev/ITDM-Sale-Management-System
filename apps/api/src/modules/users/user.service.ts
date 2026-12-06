@@ -4,6 +4,8 @@ import { ErrorCodes } from "../../shared/errors/error-codes.js";
 import { AuthService } from "../auth/auth.service.js";
 import type { PrismaClient } from "@prisma/client";
 
+type AuditContext = { actorUserId?: bigint; requestId?: string };
+
 export class UserAdminService {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -22,14 +24,15 @@ export class UserAdminService {
     password: string;
     email?: string;
     roleKeys: string[];
-  }) {
+  }, ctx: AuditContext = {}) {
     const roles = await this.prisma.role.findMany({ where: { roleKey: { in: input.roleKeys } } });
     if (roles.length !== input.roleKeys.length) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, "One or more roles not found", 422);
     }
     const passwordHash = await AuthService.hashPasswordForStorage(input.password);
     try {
-      return await this.prisma.user.create({
+      return await this.prisma.$transaction(async tx => {
+      const row = await tx.user.create({
         data: {
           username: input.username.trim(),
           displayName: input.displayName.trim(),
@@ -40,6 +43,9 @@ export class UserAdminService {
           },
         },
         include: { userRoles: { include: { role: true } } },
+      });
+      await tx.auditLog.create({data: {...ctx, action: "user.create", targetType: "user", targetId: String(row.userId), result: "success", metadata: {roleKeys: input.roleKeys}}});
+      return row;
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -52,9 +58,11 @@ export class UserAdminService {
   async update(
     userId: bigint,
     input: { displayName?: string; email?: string | null; isActive?: boolean; isLocked?: boolean },
+    ctx: AuditContext = {},
   ) {
     try {
-      return await this.prisma.user.update({
+      return await this.prisma.$transaction(async tx => {
+      const row = await tx.user.update({
         where: { userId },
         data: {
           ...(input.displayName ? { displayName: input.displayName.trim() } : {}),
@@ -64,15 +72,22 @@ export class UserAdminService {
         },
         include: { userRoles: { include: { role: true } } },
       });
+      if (input.isActive === false || input.isLocked === true) await tx.session.updateMany({where: {userId, revokedAt: null}, data: {revokedAt: new Date()}});
+      await tx.auditLog.create({data: {...ctx, action: "user.update", targetType: "user", targetId: String(userId), result: "success", metadata: {changedFields: Object.keys(input)}}});
+      return row;
+      });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
         throw new AppError(ErrorCodes.NOT_FOUND, "User not found", 404);
+      }
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        throw new AppError(ErrorCodes.CONFLICT, "Email already exists", 409);
       }
       throw err;
     }
   }
 
-  async setRoles(userId: bigint, roleKeys: string[]) {
+  async setRoles(userId: bigint, roleKeys: string[], ctx: AuditContext = {}) {
     const roles = await this.prisma.role.findMany({ where: { roleKey: { in: roleKeys } } });
     if (roles.length !== roleKeys.length) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, "One or more roles not found", 422);
@@ -103,6 +118,7 @@ export class UserAdminService {
         where: { userId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      await tx.auditLog.create({data: {...ctx, action: "user.roles.update", targetType: "user", targetId: String(userId), result: "success", metadata: {roleKeys}}});
       return tx.user.findUniqueOrThrow({
         where: { userId },
         include: { userRoles: { include: { role: true } } },

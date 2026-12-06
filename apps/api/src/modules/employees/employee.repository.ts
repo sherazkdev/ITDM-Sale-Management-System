@@ -1,4 +1,6 @@
-import type { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
+
+import { employeeSearchPredicate } from "../search/field-search.js";
 
 export class EmployeeRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -30,6 +32,16 @@ export class EmployeeRepository {
       where: { employeeId },
       data: { isActive: false },
     });
+  }
+
+  async search(search: string, field: string, personal: boolean, page: number, pageSize: number) {
+    const predicate = employeeSearchPredicate(search, field, personal);
+    const [ids, counts] = await this.prisma.$transaction([
+      this.prisma.$queryRaw<{ employee_id: bigint }[]>(Prisma.sql`SELECT employee_id FROM employees WHERE ${predicate} ORDER BY lower(full_name), employee_id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`),
+      this.prisma.$queryRaw<{ total: bigint }[]>(Prisma.sql`SELECT count(*) AS total FROM employees WHERE ${predicate}`),
+    ]);
+    const rows = await this.prisma.employee.findMany({ where: { employeeId: { in: ids.map(x => x.employee_id) } } });
+    return { items: ids.map(x => rows.find(r => r.employeeId === x.employee_id)!), total: Number(counts[0]?.total ?? 0) };
   }
 
   lookup(search: string) {

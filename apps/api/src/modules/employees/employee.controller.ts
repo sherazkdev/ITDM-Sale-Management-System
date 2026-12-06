@@ -110,6 +110,8 @@ export class EmployeeController {
     }
     const query = employeeDirectoryQuerySchema.safeParse({
       search: rawSearch,
+      page: req.query.page,
+      pageSize: req.query.pageSize,
       ...(req.query.searchBy === undefined ? {} : { searchBy: req.query.searchBy }),
     });
     if (!query.success) throw invalidQuery("Invalid employee search query");
@@ -131,11 +133,11 @@ export class EmployeeController {
       search = cnic.data;
     }
 
-    const employee = await this.service.findExact(query.data.searchBy ?? "employeeNumber", search);
-    const items = employee ? [presentEmployee(employee, canReadPersonalFields(req))] : [];
+    const result = await this.service.search(search, query.data.searchBy, canReadPersonalFields(req), query.data.page, query.data.pageSize);
+    const items = result.items.map(employee => presentEmployee(employee, canReadPersonalFields(req)));
     sendSuccess(res, toPublicJson(items), {
       requestId: getRequestId(req),
-      ...paginationMeta(1, 1, items.length),
+      ...paginationMeta(query.data.page, query.data.pageSize, result.total),
     });
   });
 

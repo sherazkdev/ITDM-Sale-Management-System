@@ -147,7 +147,6 @@ function DashboardPageContent() {
       filterParams.departmentId,
       filterParams.financialYearId,
       filterParams.poStatus,
-      filterParams.assetCategoryId,
       filterParams.assetStatus,
     ],
     queryFn: () =>

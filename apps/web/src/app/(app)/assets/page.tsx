@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -19,7 +19,6 @@ import { Card } from "@/components/ui/card";
 import { FilterSelect } from "@/components/common/FilterSelect";
 import { fetchAssets, type Asset } from "@/lib/api/assets";
 import { fetchNonAssetStockItems, type NonAssetStockItem } from "@/lib/api/non-asset-stock";
-import { fetchAssetCategories } from "@/lib/api/asset-categories";
 import { ASSET_STATUS_LABELS, assetStatusToPill } from "@/lib/domain/asset-status-ui";
 import { ReportListExportMenu } from "@/components/data-management/ReportListExportMenu";
 import { useServerListTable } from "@/lib/hooks/use-server-list-table";
@@ -47,13 +46,12 @@ export default function AssetsPage() {
       pageSize: 20,
       inventory: initialInventory,
       status: searchParams.get("status") ?? "",
-      categoryId: "",
     },
     defaultSortBy: "assetCode",
   });
   const inventoryView = (list.extras.inventory === "non_asset" ? "non_asset" : "assets") as InventoryView;
   const statusFilter = list.extras.status ?? "";
-  const categoryFilter = list.extras.categoryId ?? "";
+
   const { hasPermission } = useAuth();
 
   const sortParams = useMemo(() => {
@@ -64,15 +62,6 @@ export default function AssetsPage() {
     };
   }, [inventoryView, list.sortBy, list.sortDir]);
 
-  const { data: categories = [] } = useQuery({
-    queryKey: ["asset-categories"],
-    queryFn: fetchAssetCategories,
-  });
-
-  const categoryOptions = useMemo(
-    () => categories.map((c) => ({ value: c.categoryId, label: c.categoryName })),
-    [categories],
-  );
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: [
@@ -81,7 +70,6 @@ export default function AssetsPage() {
       list.pageSize,
       list.debouncedSearch,
       statusFilter,
-      categoryFilter,
       sortParams.sortBy,
       sortParams.sortDir,
     ],
@@ -91,7 +79,6 @@ export default function AssetsPage() {
         pageSize: list.pageSize,
         search: list.debouncedSearch || undefined,
         status: statusFilter || undefined,
-        categoryId: categoryFilter || undefined,
         sortBy: sortParams.sortBy,
         sortDir: sortParams.sortDir,
       }),
@@ -104,7 +91,6 @@ export default function AssetsPage() {
       list.page,
       list.pageSize,
       list.debouncedSearch,
-      categoryFilter,
       sortParams.sortBy,
       sortParams.sortDir,
     ],
@@ -113,7 +99,6 @@ export default function AssetsPage() {
         page: list.page,
         pageSize: list.pageSize,
         search: list.debouncedSearch || undefined,
-        categoryId: categoryFilter || undefined,
         sortBy: sortParams.sortBy,
         sortDir: sortParams.sortDir,
       }),
@@ -145,16 +130,8 @@ export default function AssetsPage() {
         onRemove: () => list.patch({ extras: { status: "" }, page: 1 }),
       });
     }
-    if (categoryFilter) {
-      const categoryLabel = categoryOptions.find((o) => o.value === categoryFilter)?.label ?? categoryFilter;
-      chips.push({
-        id: "category",
-        label: `Category: ${categoryLabel}`,
-        onRemove: () => list.patch({ extras: { categoryId: "" }, page: 1 }),
-      });
-    }
     return chips;
-  }, [categoryFilter, categoryOptions, inventoryView, list, statusFilter]);
+  }, [inventoryView, list, statusFilter]);
 
   const nonAssetColumns: Column<NonAssetStockItem>[] = [
     {
@@ -172,12 +149,6 @@ export default function AssetsPage() {
         }),
     },
     {
-      key: "category",
-      header: "Category",
-      hideOnMobile: true,
-      cell: (r) => r.category?.categoryName ?? "—",
-    },
-    {
       key: "location",
       header: "Location",
       hideOnMobile: true,
@@ -192,12 +163,6 @@ export default function AssetsPage() {
       sortable: true,
       serverSortKey: "assetCode",
       cell: (a) => assetListCell(a),
-    },
-    {
-      key: "category",
-      header: "Category",
-      hideOnMobile: true,
-      cell: (a) => a.category?.categoryName ?? "—",
     },
     {
       key: "assetStatus",
@@ -255,7 +220,6 @@ export default function AssetsPage() {
                 extras: {
                   inventory: view,
                   status: view === "non_asset" ? "" : statusFilter,
-                  categoryId: categoryFilter,
                 },
                 page: 1,
                 sortBy: "",
@@ -290,15 +254,6 @@ export default function AssetsPage() {
                 options={STATUS_OPTIONS}
               />
             ) : null}
-            <FilterSelect
-              aria-label="Category filter"
-              value={categoryFilter}
-              onChange={(v) => {
-                list.patch({ extras: { categoryId: v }, page: 1 });
-              }}
-              placeholder="All categories"
-              options={categoryOptions}
-            />
           </>
         }
         activeFilterChips={activeFilterChips}
@@ -308,7 +263,6 @@ export default function AssetsPage() {
             extras: {
               inventory: inventoryView,
               status: "",
-              categoryId: "",
             },
             page: 1,
           })

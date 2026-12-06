@@ -10,7 +10,7 @@
  *   ITDMS_BACKUP_INCLUDE_STORAGE=1 — tar.gz storage tree alongside SQL
  */
 import { createHash } from "node:crypto";
-import { execSync, spawnSync } from "node:child_process";
+import { execFileSync, execSync, spawnSync } from "node:child_process";
 import {
   createWriteStream,
   existsSync,
@@ -91,7 +91,7 @@ if (existsSync(lockFile)) {
   log("backup_failed", { reason: "backup already in progress", lockFile });
   process.exit(1);
 }
-writeFileSync(lockFile, String(process.pid));
+writeFileSync(lockFile, String(process.pid), { flag: "wx" });
 const releaseLock = () => {
   try {
     unlinkSync(lockFile);
@@ -130,12 +130,25 @@ const manifestFile = join(outDir, `itdms-manifest-${stamp}.json`);
 function runPgDump(targetFile) {
   const hostOk = spawnSync("pg_dump", ["--version"], { encoding: "utf8" }).status === 0;
   if (hostOk && !process.env.ITDMS_PG_CONTAINER) {
-    execSync(`pg_dump "${databaseUrl}" --no-owner --no-acl -f "${targetFile}"`, {
+    const pgDumpUrl = new URL(databaseUrl);
+    pgDumpUrl.searchParams.delete("schema");
+    const password = decodeURIComponent(pgDumpUrl.password);
+    pgDumpUrl.password = "";
+    execFileSync("pg_dump", [pgDumpUrl.toString(), "--no-owner", "--no-acl", "-f", targetFile], {
       stdio: "inherit",
+      env: { ...process.env, PGPASSWORD: password },
     });
     return "host_pg_dump";
   }
-  const container = process.env.ITDMS_PG_CONTAINER ?? "itdms-postgres";
+  const container = process.env.ITDMS_PG_CONTAINER;
+  if (!container) throw new Error("pg_dump unavailable; configure an explicitly verified container or install PostgreSQL tools");
+  const target = new URL(databaseUrl);
+  const inspection = spawnSync("docker", ["inspect", container, "--format", "{{json .NetworkSettings.Ports}}"], { encoding: "utf8" });
+  if (inspection.status !== 0) throw new Error("Cannot verify backup container port mapping");
+  const bindings = JSON.parse(inspection.stdout)?.["5432/tcp"] ?? [];
+  if (!["127.0.0.1", "localhost"].includes(target.hostname) || !bindings.some(b => b.HostPort === (target.port || "5432") && ["127.0.0.1", "0.0.0.0", ""].includes(b.HostIp))) {
+    throw new Error("Backup container does not match DATABASE_URL endpoint");
+  }
     const url = new URL(databaseUrl.replace(/^postgresql:/, "http:"));
     const dbName = url.pathname.replace(/^\//, "").split("?")[0];
     const user = url.username;
@@ -163,11 +176,14 @@ function runPgDump(targetFile) {
 let pgDumpMode = "host";
 if (spawnSync("pg_dump", ["--version"], { encoding: "utf8" }).status !== 0) {
   pgDumpMode = "docker";
-  process.env.ITDMS_PG_CONTAINER = process.env.ITDMS_PG_CONTAINER ?? "itdms-postgres";
 }
 
 const storageRoot = resolve(process.env.STORAGE_ROOT ?? join(repoRoot, "apps/api/storage"));
 const includeStorage = process.env.ITDMS_BACKUP_INCLUDE_STORAGE === "1";
+if (includeStorage && (!process.env.STORAGE_ROOT || !existsSync(storageRoot) || !statSync(storageRoot).isDirectory())) {
+  log("backup_failed", { reason: "Requested attachment backup requires an explicit existing STORAGE_ROOT directory" });
+  process.exit(1);
+}
 
 const started = Date.now();
 try {
@@ -206,9 +222,8 @@ if (includeStorage && storageFiles.length > 0) {
   );
   if (tar.status !== 0) {
     storageArchive = null;
-    log("storage_archive_skipped", {
-      reason: "tar unavailable or failed — manifest lists files; copy STORAGE_ROOT manually",
-    });
+    log("backup_failed", { reason: "Requested storage archive failed; backup is incomplete" });
+    process.exit(1);
   }
 }
 
@@ -228,8 +243,7 @@ const manifest = {
     : null,
   consistencyNote:
     "DB and files are not a single point-in-time unless captured quiescent or together; restore must reconcile orphaned/missing files.",
-  retentionPolicy:
-    "Client Wave 2 — retain latest ITDMS_BACKUP_RETAIN_LOCAL manifest sets on system (default 2); copy older sets to external drive manually.",
+  retentionPolicy: "Existing sets preserved by default; pruning requires explicit ITDMS_BACKUP_ALLOW_PRUNE=1. Client retention/external-copy policy requires confirmation.",
 };
 
 writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));
@@ -248,7 +262,7 @@ log("backup_complete", {
 });
 
 const retainLocal = Number(process.env.ITDMS_BACKUP_RETAIN_LOCAL ?? "2");
-if (Number.isFinite(retainLocal) && retainLocal >= 2) {
+if (process.env.ITDMS_BACKUP_ALLOW_PRUNE === "1" && Number.isFinite(retainLocal) && retainLocal >= 2) {
   const entries = readdirSync(outDir)
     .filter((n) => n.startsWith("itdms-manifest-") && n.endsWith(".json"))
     .map((n) => ({ name: n, mtime: statSync(join(outDir, n)).mtimeMs }))

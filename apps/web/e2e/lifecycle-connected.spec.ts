@@ -231,7 +231,7 @@ test.describe("Connected business workflows (UI + API)", () => {
 
   test("PO search hub", async ({ page }) => {
     test.skip(!lifecycle.poNumber, "PO number missing");
-    await page.goto("/search");
+    await page.goto("/search/order");
     await page.locator("#po-search").fill(lifecycle.poNumber);
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page.getByText(lifecycle.poNumber)).toBeVisible({ timeout: 15_000 });

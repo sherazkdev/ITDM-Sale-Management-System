@@ -151,9 +151,9 @@ model PurchaseOrder {
   documentPath    String?  @map("document_path") @db.VarChar(512)
   /// Optional validity/end date for PO expiry alerts — semantics PROPOSED until D04 approved.
   validUntil      DateTime? @map("valid_until") @db.Date
-  /// Phase 03 — "LVO" (< USD 2,000) | "PO" (>= USD 2,000) | null = needs manual FX review (non-USD without rate).
+  /// Explicit "LVO" or "PO" on new orders; historic values/null retained without inferred mapping.
   orderType           String?   @map("order_type") @db.VarChar(16)
-  /// USD equivalent of total_amount used for classification (USD orders: equal to total).
+  /// Reporting USD equivalent; never determines the explicit order type.
   usdEquivalentAmount Decimal?  @map("usd_equivalent_amount") @db.Decimal(18, 2)
   /// Manually entered FX (1 unit of PO currency = rate USD). Never fetched automatically.
   fxRateToUsd         Decimal?  @map("fx_rate_to_usd") @db.Decimal(18, 8)
@@ -164,6 +164,8 @@ model PurchaseOrder {
   quotationDate       DateTime? @map("quotation_date") @db.Date
   deliveryContact     String?   @map("delivery_contact") @db.VarChar(255)
   deliveryLocation    String?   @map("delivery_location") @db.VarChar(255)
+  deliveryPeriod      String?   @map("delivery_period") @db.VarChar(255)
+  incoterms           String?   @db.VarChar(128)
   termsNotes          String?   @map("terms_notes") @db.Text
 
   vendor             Vendor              @relation(fields: [vendorId], references: [vendorId], onDelete: Restrict)

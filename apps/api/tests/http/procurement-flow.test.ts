@@ -37,7 +37,7 @@ describe("Procurement and billing flow", () => {
     const po = await request(app)
       .post("/api/v1/purchase-orders")
       .set(sessionRequestHeaders(cookie))
-      .send({
+      .send({ orderType: "PO",
         poNumber: `PO-${ts}`,
         vendorId,
         contractId: contract.body.data.contractId,

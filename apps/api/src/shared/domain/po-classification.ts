@@ -1,8 +1,9 @@
+/** Legacy threshold calculation; never authoritative for new or edited order types. */
 import { Prisma } from "@prisma/client";
 import { toDecimal } from "../money/decimal-math.js";
 
 /**
- * Phase 03 — client policy: Low Value Order strictly below USD 2,000; standard PO at USD 2,000+.
+ * Legacy Phase 03 heuristic (not verified client policy): Low Value Order strictly below USD 2,000; standard PO at USD 2,000+.
  * Classification uses the SAVED line total (never a $0 header) and, for non-USD orders, only a
  * MANUALLY recorded FX rate. No live FX and no assumed USD/PKR rate.
  */
