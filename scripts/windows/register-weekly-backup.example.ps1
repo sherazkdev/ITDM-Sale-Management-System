@@ -3,8 +3,13 @@ param(
   [switch] $Register,
   [string] $PackageRoot = "C:\ITDMS",
   [string] $TaskName = "ITDMS-Weekly-Backup",
-  [string] $RunAsUser = $env:USERNAME
+  [string] $RunAsUser = $env:USERNAME,
+  [ValidateSet('Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday')]
+  [string] $Day,
+  [string] $Time,
+  [string] $ExpectedTimeZoneId
 )
+$ErrorActionPreference = 'Stop'
 
 $script = Join-Path $PackageRoot "install\scripts\run-scheduled-backup.ps1"
 $envFile = Join-Path $PackageRoot "config\api.env"
@@ -21,7 +26,11 @@ if (-not $Register) {
   exit 0
 }
 
-$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 2am
+if (-not $Day -or $Time -notmatch '^(?:[01]\d|2[0-3]):[0-5]\d$' -or -not $ExpectedTimeZoneId) {
+  throw 'Registration requires approved -Day, -Time HH:mm and -ExpectedTimeZoneId; no schedule was registered.'
+}
+if ((Get-TimeZone).Id -ne $ExpectedTimeZoneId) { throw 'Windows timezone differs from approved schedule; no task registered.' }
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $Day -At ([DateTime]::Today.Add([TimeSpan]::Parse($Time)))
 $act = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arguments -WorkingDirectory $appRoot
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
 Register-ScheduledTask -TaskName $TaskName -Action $act -Trigger $trigger -Settings $settings -User $RunAsUser -RunLevel Limited

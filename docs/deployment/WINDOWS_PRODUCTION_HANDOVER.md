@@ -99,3 +99,11 @@ Robocopy exclusions now use exact absolute repository paths, preventing both lea
 Service configuration is previewed, not registered. Require approved NSSM, real PostgreSQL automatic service name, dedicated accounts/ACLs, trusted scripts, valid absolute configuration paths, client-approved weekly backup schedule and restore location. Perform actual service restart, reconnect, offline/reboot and authenticated client-PC UAT before sign-off. Manual Node smoke is not proof of Windows automatic startup.
 
 Uninstall/recovery is operator-controlled: verified fresh DB/storage backup first; stop/remove only approved ITDMS service/task identities; preserve data/config/backups and prior app release; never delete a shared PostgreSQL cluster/runtime or overwrite newer business writes. Production migration/deployment remains separately authorized.
+
+## Backup scheduler hardening follow-up — December 7
+
+Source run-scheduled-backup.ps1 now treats an explicit config as authoritative: inherited DATABASE_URL/backup settings cleared, missing database rejected, attachment/pruning/min-space flags parsed, env-enabled attachments require existing storage. Source register-weekly-backup.example.ps1 requires explicit approved -Day, -Time HH:mm and -ExpectedTimeZoneId before -Register; no implicit Sunday schedule, no timezone mutation.5 focused wrapper tests pass with synthetic fixtures; no scheduled task or real backup changed.
+
+The already assembled package was deliberately NOT overwritten. Before client installation, use a separately reviewed updated package/manifest containing this follow-up commit; otherwise its older wrapper does not have these fixes. Existing files retain their own trust/signature requirements.
+
+Automatic startup/service accounts/reboot still require client IT authorization and actual workstation testing. Backup artifacts are not encrypted by gzip/tar; approve encrypted off-machine storage/key custody, schedule/timezone/retention, alert operator and recovery objectives. Do not claim automatic external protection until configured and restore-tested. Monitor task result and fresh backup_complete logs; preserve failed sets/locks for diagnosis. No deletion or external upload authorized here.

@@ -11,6 +11,9 @@ Set-Location $RepoRoot
 if ($EnvFile -and -not (Test-Path -LiteralPath $EnvFile -PathType Leaf)) { throw "Requested EnvFile does not exist; refusing fallback to inherited configuration" }
 
 if ($EnvFile -and (Test-Path $EnvFile)) {
+  $backupKeys = @('DATABASE_URL', 'BACKUP_DIR', 'STORAGE_ROOT', 'ITDMS_BACKUP_RETAIN_LOCAL', 'ITDMS_BACKUP_INCLUDE_STORAGE', 'ITDMS_BACKUP_ALLOW_PRUNE', 'ITDMS_BACKUP_MIN_FREE_BYTES')
+  # Explicit configuration must never fall back to another inherited database or pruning policy.
+  foreach ($key in $backupKeys) { [Environment]::SetEnvironmentVariable($key, $null, 'Process') }
   Get-Content $EnvFile | ForEach-Object {
     $t = $_.Trim()
     if (-not $t -or $t.StartsWith("#")) { return }
@@ -18,7 +21,7 @@ if ($EnvFile -and (Test-Path $EnvFile)) {
     if ($i -lt 1) { return }
     $k = $t.Substring(0, $i).Trim()
     $v = $t.Substring($i + 1).Trim().Trim('"').Trim("'")
-    if ($k -eq "DATABASE_URL" -or $k -eq "BACKUP_DIR" -or $k -eq "STORAGE_ROOT" -or $k -eq "ITDMS_BACKUP_RETAIN_LOCAL") {
+    if ($k -in $backupKeys) {
       Set-Item -Path "env:$k" -Value $v
     }
   }
@@ -31,7 +34,7 @@ if (-not $env:BACKUP_DIR) {
   $env:BACKUP_DIR = Join-Path $RepoRoot "backups"
   Write-Host "BACKUP_DIR default: $($env:BACKUP_DIR)"
 }
-if ($IncludeStorage) {
+if ($IncludeStorage -or $env:ITDMS_BACKUP_INCLUDE_STORAGE -eq '1') {
   if (-not $env:STORAGE_ROOT -or -not (Test-Path -LiteralPath $env:STORAGE_ROOT -PathType Container)) { throw "IncludeStorage requires an existing explicit STORAGE_ROOT" }
   $env:ITDMS_BACKUP_INCLUDE_STORAGE = "1"
 }
