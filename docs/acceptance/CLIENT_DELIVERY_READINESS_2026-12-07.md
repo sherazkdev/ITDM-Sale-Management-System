@@ -100,3 +100,59 @@ Evidence scripts in ignored .reference: final-contract-check.mjs, final-asset-ch
 No demonstrated P0 blocker remains for this local demo path. Remaining limits: exhaustive role/field matrix, non-asset quantity form coverage, department-only recipient coverage, D-09/D-15 policy sign-off, missing original clarification PDF and desktop Excel printing. Production migration/deployment authorization, fresh production recovery/compatibility checks, hosted verification and Windows installation/reboot/backup/UAT gates remain pending. Do not represent local fixture evidence as production certification.
 
 Roman Urdu: Zaroori local demo path verify ho gaya: contract-PO link, asal issuance/return forms, LVO aur linked search sab chal rahe hain. Restricted reader ko protected APIs par403 milta hai. Koi application code fix zaroori nahin tha. Ab isi verified demo ko dikhayein; production aur Windows installation ki approval/testing alag baqi hai.
+
+## Remaining requirements and Windows preparation — December 7
+
+Owner instruction: PREPARE LOCALLY ONLY; client-PC installation not authorized/available in this session. Preserve demo baseline commit ffb298158e47cfcac069b2c3acde3012d1af03a0. This is not a production-completion claim.
+
+| Requirement group | Current classification | Evidence / exact remaining work |
+|---|---|---|
+| Dashboard, employees/departments, vendors | VERIFIED COMPLETE for named demo cases; IMPLEMENTED BUT NOT VERIFIED for exhaustive variants | Prior authenticated browser evidence; full validation/role matrix remains |
+| Explicit PO/LVO, contract linkage | VERIFIED COMPLETE for accepted demo path | Dedicated type, totals, edit/reload and reverse contract grid verified |
+| Invoices/payments/budgets | VERIFIED COMPLETE for named ledger path; BLOCKED BY CLIENT DECISION for D-09 | 250 invoiced/100 paid/150 outstanding; budget99750; over-invoice override policy unsigned |
+| Serialized assets/custody/history | VERIFIED COMPLETE for named employee+department path | Real forms, duplicate409, return and linked history; department-only variations unverified |
+| Non-asset stock | VERIFIED COMPLETE for API quantity scenarios; IMPLEMENTED BUT NOT VERIFIED for full browser matrix | NEW3/3 EACH/FEET/KILOGRAM scenarios:10.75 issue0.25 return0.25 replenish2 write-off1 =>11.75;5 movements including initial receipt; replay idempotent, duplicate code409, negative/overissue/overreturn/over-write-off rejected. No new business rule implemented |
+| Global Search | VERIFIED COMPLETE for tested PO graph; IMPLEMENTED BUT NOT VERIFIED for remaining linked fixtures | Vendor/contract/lines/invoice/payment/budget/asset/movements pass; maintenance/license/document-linked search still needs dedicated fixtures |
+| Maintenance/software | IMPLEMENTED BUT NOT VERIFIED in this continuation | Historical coverage only; renewals/policy decisions retain existing restrictions |
+| Documents/official forms/Excel reports | IMPLEMENTED BUT NOT VERIFIED for exhaustive layouts/values | Official hashes and focused download passes; Excel desktop print and full report catalog/value/RBAC checks pending |
+| Auth/custom RBAC/audit | IMPLEMENTED BUT NOT VERIFIED for complete matrix | Admin and employee-reader pass; IT Staff, finance/custom-role field-level search/export matrix remains |
+| Expiry/offline catch-up | VERIFIED COMPLETE engineering tests; BLOCKED BY CLIENT DECISION D-15 |12 focused API tests include bounded401-record scans and idempotence; user sign-off remains distinct |
+| Backup/restore | PENDING DEPLOYMENT/UAT | Historical full35-table/10-attachment recovery and failure tests; actual client task schedule/storage/off-machine retention/reboot restore not run |
+| Windows standalone | INCOMPLETE / PENDING DEPLOYMENT/UAT | Source package/service corrections below; assembly and real installation not executed |
+| Hosted production | PENDING DEPLOYMENT/UAT | Current target/migration state not freshly inspected; no production credentials/target selected, and no production action authorized. Do not reuse historical seven-pending assumption |
+| Original clarification, role/auth/report/backup policies | BLOCKED BY CLIENT DECISION | Missing original clarification PDF; final matrix, SSO decision, official layout acceptance, backup responsibilities remain |
+
+### New safe changes and checks
+- Fixed assembly exclusions for web acceptance5, API live-corrections and root acceptance output.
+- Reworked preview-only NSSM recipe: protected env files, correct hoisted Next executable, both working directories, automatic start/dependencies, failure restart and bounded log rotation; explicit least-privilege service-account instructions. It installs nothing.
+- Production env examples now use package config paths, loopback API binding, explicit approved workbook/backup paths and Asia/Karachi; secret generation guidance uses cryptographic randomness. No real secrets added.
+- Expanded existing WINDOWS_PRODUCTION_HANDOVER.md with runtime selection, configuration/ACL/firewall, isolated build/assembly, service/startup/reboot and restore checklists. Current official Node/PostgreSQL sources linked there; workstation support still requires actual validation.
+- Windows guard/manifest tests4 PASS/0 FAIL. All PowerShell scripts parse with0 errors. Preflight and preview execution each BLOCKED by unsigned Internet-zone files under RemoteSigned; no trust/policy bypass attempted. The prior blanket assumption that RemoteSigned removed the signing blocker was disproven by actual execution.
+- Non-asset API scenarios3 PASS/0 FAIL, script .reference/remaining-stock-check.mjs; new disposable acceptance stock only. No application service restart, migrations, reseed, destructive cleanup or production changes.
+
+### Remaining release blockers and next work
+Package source is improved but a complete offline package has NOT been assembled or boot-tested. IT trust/signing review is required before running the downloaded PowerShell scripts. Next: approve script trust/signing, build in an independent candidate with supported runtime, assemble with original workbook hashes, verify package exclusions and startup on separate ports, then complete remaining role/export/search fixtures. Client-PC installation/reboot/UAT and hosted production preflight remain separate later gates. No new commit/push performed; edits remain reviewable on the current branch. Existing next-env.d.ts generated change preserved.
+
+Local status remains READY FOR CLIENT DEMO (previous verified scope); full delivery remains PARTIAL / PENDING DEPLOYMENT/UAT.
+
+Roman Urdu: Non-asset stock ke teen units aur duplicate/negative-stock checks pass hain. Windows packaging aur service configuration ki kamiyaan source mein theek ki hain. Package install/reboot abhi verify nahin hua; signed/trusted scripts aur baad mein client-PC UAT zaroori hai. Production ko touch nahin kiya.
+
+## Final local Windows package — December 7 (latest)
+
+Package assembled: YES, D:\ITDMS-Windows-Package-20261207. Fresh API and frontend production builds PASS inside this separate package. Web BUILD_ID mD5l-P49qnZCB3gBGBjqV. Existing demo remained running and3040 readiness/3041 login both200 after checks. This is a local engineering candidate, not client-PC acceptance or production configuration.
+
+RemoteSigned blocker resolved: YES for three individually reviewed files only: assemble-offline-package.ps1, preflight-check.ps1 and nssm-services.example.ps1. Effective CurrentUser RemoteSigned; MachinePolicy/UserPolicy/Process/LocalMachine Undefined. Scripts were NotSigned with ZoneId3 inherited from the December3 downloaded ZIP. Individually authorized Unblock-File removed that metadata; content SHA256 unchanged and recorded in ignored .reference/windows-reviewed-trust.json. No execution-policy change, directory-wide unblock or invented signature. Preflight and service-command preview now execute. Other scripts retain their trust state and need the same review or legitimate organizational signing before client execution.
+
+Assembly exposed two real defects: relative nested exclusions were ineffective; bare storage/data exclusions also omitted source/dependency resources. Exclusions now resolve exact repository paths. Initial candidate was NOT delivered: accidentally copied acceptance artifacts/auth/free-tier files were moved to D:\ITDMS-Package-Quarantine-20261207 (retain privately, DO NOT DISTRIBUTE), omitted source/dependency resources restored, and package rebuilt. Automated Robocopy fixture verifies exclusions while retaining source storage/dependency data.5/5 Windows guard/manifest/exclusion tests pass. Initial build failures are explained by those packaging defects; final API/web builds pass.
+
+Manifest: app/deploy/windows/PACKAGE-MANIFEST.json regenerated; all1374 listed SHA256 entries verified. Both approved XLSX hashes match originals. Manifest scope remains selected runtime/configuration/scripts/templates, not every dependency byte or a signed supply-chain attestation. Candidate exclusion inventory passes (.reference/.git/requirements/private auth/hosted secrets/acceptance builds absent). No real config/api.env or client credentials supplied; only placeholder examples. Source archive is not a substitute for private data backups.
+
+Local execution: packaged API + web + same-origin readiness proxy PASS through two startup/shutdown cycles on3074/3075 using own child process handles, restored isolated database on55452, fresh in-memory session secret, scheduler disabled. NOT a Windows service/control-manager test; packaged start/stop PowerShell helpers and actual reboot remain unverified. Existing notification catch-up tests previously passed; not repeated because notification source did not change.
+
+Recovery: PG18 dump of disposable notification test DB restored into NEW itdms_package_restore_1796613209321 with35 table counts matching. Packaged backup-itdms.mjs produced SQL/gzip/storage archive; its SQL restored with ON_ERROR_STOP into NEW itdms_package_sql_restore_1796613388031. Synthetic attachment extracted byte-identically (SHA25629a95b44ced0d09cb7622f43e4842dc96fa0762a3162c79470e9b3e1337e24de). These are local test databases, not demo55448 or production. This run validates counts and a synthetic attachment; it is not complete live-business fingerprint recovery. Prior fuller restore evidence remains historical.
+
+Automatic startup readiness: configuration PREPARED, not installed/verified. Client IT must supply an approved NSSM binary, exact PostgreSQL service identity, dedicated least-privilege accounts, ACLs and approved secrets; review/sign or individually trust each required script; configure actual OS firewall/TLS/schedule; validate Windows service recovery, DB reconnect, client reboot and UAT. No service/task registered. PostgreSQL18 tools used explicitly for PG18 restores; PATH's PG17 tools are not valid dump substitutes for PG18.
+
+Safe recovery/uninstall: before an authorized upgrade/removal, take and restore-verify DB+storage backup, record versions/config and maintenance window, stop only identified ITDMS services, remove only approved ITDMS service/task registrations, preserve data/config/backups and prior application version. Do not delete PostgreSQL clusters, reset schemas, uninstall shared runtimes or rollback over new business writes. Authorize any cutover separately. No automated destructive uninstaller is supplied.
+
+Evidence retained privately under .reference/package-*.mjs/json and package-backup-20261207; prototype trust/quarantine handling is machine-local and not represented as Git content. Remaining critical gates: service-account install/reboot, approved real config/data/backup schedule and actual client-PC acceptance. Hosted deployment remains separately unverified and unauthorized. Local demonstration remains READY; full installation remains PENDING UAT.
