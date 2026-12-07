@@ -444,7 +444,7 @@ function DashboardPageContent() {
         <EmptyState
           icon={LayoutDashboard}
           title="No dashboard metrics for your permissions"
-          description="Your account can sign in but has no read access to operational modules yet. Contact an administrator to assign permissions (D01 provisional)."
+          description="Your account can sign in but has no read access to operational modules yet. Contact an administrator to assign permissions."
         />
       ) : null}
 
@@ -716,8 +716,7 @@ function DashboardPageContent() {
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">Recent activity</CardTitle>
                   <p className="text-xs text-muted-foreground">
-                    Date filter applies to this list only until the dashboard summary API accepts range
-                    parameters for all KPI sections.
+                    The selected date range filters this activity list. Summary totals are not filtered by date.
                   </p>
                 </CardHeader>
                 <CardContent

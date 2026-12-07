@@ -4,7 +4,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Build acceptance artifacts separately from a manually running production-mode test server.
-  distDir: process.env.ITDMS_ACCEPTANCE_BUILD === "4" ? ".next-acceptance-4" : process.env.ITDMS_ACCEPTANCE_BUILD === "3" ? ".next-acceptance-3" : process.env.ITDMS_ACCEPTANCE_BUILD === "2" ? ".next-acceptance-next" : process.env.ITDMS_ACCEPTANCE_BUILD === "1" ? ".next-acceptance" : ".next",
+  distDir: process.env.ITDMS_ACCEPTANCE_BUILD === "5" ? ".next-acceptance-5" : process.env.ITDMS_ACCEPTANCE_BUILD === "4" ? ".next-acceptance-4" : process.env.ITDMS_ACCEPTANCE_BUILD === "3" ? ".next-acceptance-3" : process.env.ITDMS_ACCEPTANCE_BUILD === "2" ? ".next-acceptance-next" : process.env.ITDMS_ACCEPTANCE_BUILD === "1" ? ".next-acceptance" : ".next",
   poweredByHeader: false,
   // Pin the workspace root: a stray lockfile elsewhere on a client PC must not change tracing/build output.
   outputFileTracingRoot: path.join(__dirname, "../.."),

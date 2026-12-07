@@ -20,7 +20,7 @@ import { fetchPurchaseOrders, type PurchaseOrder } from "@/lib/api/purchase-orde
 import { useServerListTable } from "@/lib/hooks/use-server-list-table";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
-import { ApiClientError } from "@/lib/api/client";
+import { ListLoadBoundary } from "@/components/common/ListLoadBoundary";
 import { formatCurrency, formatDateOnly } from "@/lib/utils";
 import { ReportListExportMenu } from "@/components/data-management/ReportListExportMenu";
 
@@ -36,7 +36,7 @@ const PO_LIST_DEFAULTS = { page: 1, pageSize: 20, sortDir: "desc" as const, stat
 
 export default function OrderList({ orderType = "PO" }: { orderType?: "PO" | "LVO" }) {
   const basePath = orderType === "LVO" ? "/low-value-orders" : "/purchase-orders";
-  const orderLabel = orderType === "LVO" ? "Low Value Orders" : "Purchase orders";
+  const orderLabel = orderType === "LVO" ? "Low Value Orders" : "Purchase Orders";
   const router = useRouter();
   const { hasPermission } = useAuth();
   const list = useServerListTable({ defaults: PO_LIST_DEFAULTS, defaultSortBy: "purchaseOrderId" });
@@ -102,7 +102,7 @@ export default function OrderList({ orderType = "PO" }: { orderType?: "PO" | "LV
   const columns: Column<PurchaseOrder>[] = [
     {
       key: "poNumber",
-      header: "PO number",
+      header: orderType === "LVO" ? "LVO number" : "PO number",
       sortable: true,
       serverSortKey: "poNumber",
       cell: (po) => purchaseOrderListCell(po),
@@ -172,12 +172,12 @@ export default function OrderList({ orderType = "PO" }: { orderType?: "PO" | "LV
         onSearchChange={(v) => {
           list.patch({ search: v, page: 1 });
         }}
-        searchPlaceholder="Search PO number or vendor…"
+        searchPlaceholder={orderType === "LVO" ? "Search LVO number or vendor…" : "Search PO number or vendor…"}
         filters={
           <>
             {orderType === "PO" ? <FilterSelect aria-label="Historical order filter" value={typeFilter} onChange={value => list.patch({extras: {orderType: value}, page: 1})} options={[{value: "PO", label: "Purchase Orders"}, {value: "REVIEW", label: "Historical orders: type unconfirmed"}]} /> : null}
             <FilterSelect
-              aria-label="PO status filter"
+              aria-label={orderType === "LVO" ? "LVO status filter" : "PO status filter"}
               value={statusFilter}
               onChange={(v) => list.patch({ extras: { status: v }, page: 1 })}
               options={PO_STATUS_FILTER}
@@ -196,15 +196,7 @@ export default function OrderList({ orderType = "PO" }: { orderType?: "PO" | "LV
         }
       />
 
-      {isError ? (
-        <Card className="p-4 text-sm text-destructive">
-          {error instanceof ApiClientError ? error.message : "Failed to load purchase orders."}{" "}
-          <Button variant="link" className="h-auto p-0" onClick={() => refetch()}>
-            Retry
-          </Button>
-        </Card>
-      ) : null}
-
+      <ListLoadBoundary isError={isError} error={error} label={orderType === "LVO" ? "low value orders" : "purchase orders"} onRetry={refetch}>
       <Card className="overflow-hidden">
         <DataTable
           tableId="purchase-orders"
@@ -239,6 +231,7 @@ export default function OrderList({ orderType = "PO" }: { orderType?: "PO" | "LV
           />
         </div>
       </Card>
+      </ListLoadBoundary>
     </div>
   );
 }

@@ -18,10 +18,9 @@ export function ServiceUnavailableBanner({ className, compact }: ServiceUnavaila
     >
       <AlertTriangle className={cn("shrink-0", compact ? "h-4 w-4 mt-0.5" : "h-5 w-5 mt-0.5")} />
       <div>
-        <p className="font-medium">ITDMS API unavailable</p>
+        <p className="font-medium">ITDMS service unavailable</p>
         <p className={cn("mt-0.5 opacity-90", compact ? "text-xs" : "text-sm")}>
-          Cannot reach the backend. Start the Express API (port 3000) and PostgreSQL, then refresh. You are not
-          signed in until the API responds.
+          Unable to connect to ITDMS. Check your connection and refresh the page. If the problem continues, contact your administrator.
         </p>
       </div>
     </div>

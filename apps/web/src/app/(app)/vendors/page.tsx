@@ -24,7 +24,7 @@ import { fetchVendors, type Vendor } from "@/lib/api/vendors";
 import { useServerListTable } from "@/lib/hooks/use-server-list-table";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
-import { ApiClientError } from "@/lib/api/client";
+import { ListLoadBoundary } from "@/components/common/ListLoadBoundary";
 
 const VENDOR_LIST_DEFAULTS = { page: 1, pageSize: 20, active: "all" };
 
@@ -120,7 +120,7 @@ export default function VendorsPage() {
     <div className="page-stack">
       <PageHeader
         title="Vendors"
-        description="Vendor master data."
+        description="Supplier details and contact information."
         actions={
           hasPermission(PermissionKeys.vendorsManage) ? (
             <Button asChild size="md">
@@ -138,7 +138,7 @@ export default function VendorsPage() {
         onSearchChange={(v) => {
           list.patch({ search: v, page: 1 });
         }}
-        searchPlaceholder="Search vendor name…"
+        searchPlaceholder="Search name, registration number, supplier code or contact…"
         filters={
           <FilterSelect
             aria-label="Status filter"
@@ -163,15 +163,7 @@ export default function VendorsPage() {
         }
       />
 
-      {isError ? (
-        <Card className="p-4 text-sm text-destructive">
-          {error instanceof ApiClientError ? error.message : "Failed to load vendors."}{" "}
-          <Button variant="link" className="h-auto p-0" onClick={() => refetch()}>
-            Retry
-          </Button>
-        </Card>
-      ) : null}
-
+      <ListLoadBoundary isError={isError} error={error} label="vendors" onRetry={refetch}>
       <Card className="overflow-hidden">
         <DataTableToolbar
           rangeLabel={`${total === 0 ? "No" : total} vendor${total === 1 ? "" : "s"} in view`}
@@ -225,6 +217,7 @@ export default function VendorsPage() {
           />
         </div>
       </Card>
+      </ListLoadBoundary>
     </div>
   );
 }

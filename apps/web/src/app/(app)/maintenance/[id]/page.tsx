@@ -74,7 +74,7 @@ export default function MaintenanceDetailPage() {
   const updateMutation = useMutation({
     mutationFn: (values: UpdateMaintenanceInput) => updateMaintenanceRecord(id, values),
     onSuccess: () => {
-      toast.success("Updated");
+      toast.success("Maintenance record updated");
       setEditOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["maintenance-records"] });
     },
@@ -90,7 +90,7 @@ export default function MaintenanceDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ["maintenance-records"] });
     },
     onError: (err) =>
-      toast.error(err instanceof ApiClientError ? err.message : "Complete failed"),
+      toast.error(err instanceof ApiClientError ? err.message : "Failed to complete maintenance"),
   });
 
   return (

@@ -134,7 +134,7 @@ function NotificationsPageContent() {
             description={
               hasFilters
                 ? "Try resetting filters or broadening the date range."
-                : "Expiry alerts appear when the backend job creates them."
+                : "Expiry alerts appear after scheduled checks find items due for renewal."
             }
           />
         ) : null}

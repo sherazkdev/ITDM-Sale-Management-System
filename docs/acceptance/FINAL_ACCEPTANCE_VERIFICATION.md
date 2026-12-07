@@ -1,5 +1,23 @@
 # Final acceptance verification - 2026-12-05
 
+## Live-schema/copy checkpoint - December 6, 2026 (supersedes status only for this scope)
+
+See [live defect report](LIVE_DEPLOYMENT_BUG_FIX_REPORT.md) and [operator recovery checklist](LIVE_RETEST_AND_RELEASE_CHECKLIST.md). Production missing-column/table failures confirmed by operator Render logs; no production fix executed. All21 migrations reviewed; operator now confirms14 applied and seven pending. See NEON_SEVEN_MIGRATION_RECOVERY.md: full synthetic14-to21 local rehearsal PASS with32 original-table fingerprints unchanged,6 Prisma reads and2 verified baseline restores. Production-copy backup/clone/recovery remains BLOCKED. Legacy phase03 classification backfill requires the preservation procedure; roles/Full Admin remain unchanged.
+
+New focused checks:21/21 unit/source/temporary-table migration tests PASS; browser19PASS/1FAIL including setup. Five registers/read/paging/refresh/error/retry, contract Save/validation, finance persistence/idempotency, restricted search/finance/session and backspace PASS. Asset create/issue/return reached export, but full scenario FAIL because running API returns404 for missing original template files. Runtime repair is BLOCKED pending operator configuration/provisioning. Prior workbook/API/262-browser evidence remains historical, not invalidated or silently reused as a current PASS. No full-suite rerun.
+
+| Module / action | Test data | Expected | Actual | Status | Evidence under .reference |
+|---|---|---|---|---|---|
+| Vendors/PO/LVO/Contracts/Invoices list, paging, refresh | Existing isolated acceptance rows | HTTP200, correct arrays/type and displayed persisted rows | Five real API/browser checks passed | PASS | live-ui-regressions.log |
+| Five registers error/retry/empty | Injected500 then valid empty arrays | Failure distinct from empty; Retry recovers | Five browser checks passed | PASS | live-ui-regressions.log |
+| Permission/session/rate/malformed response | Injected401/403/429/null | Guidance, no misleading table or uncaught exception | Four browser checks passed | PASS | live-ui-regressions.log |
+| Contracts edit/validation/search/persistence | New GAP test contract | Saved values reload; duplicates/invalid dates rejected | Existing targeted scenario passed | PASS | live-ui-regressions.log |
+| Finance and restricted search | New delivery/security fixtures only | Correct linked totals/payment replay and permission boundaries | Two existing targeted scenarios passed | PASS | live-ui-regressions.log |
+| Search/backspace | USB to empty/rapid edit | No crash or reverted input | Targeted browser scenario passed | PASS | live-ui-regressions.log |
+| Asset create/issue/return/export | New GAP asset/employee | Persisted movements and official Return download | Create/issue/return succeed; export404, browser times out | FAIL; runtime remediation BLOCKED | live-ui-regressions.log; live-export-current.json |
+| Schema-only phase03 | TEMP-table USD0/1999/2000, PKR200000 | No historical reclassification; constraints work |1/1 passed, no public business tables changed | PASS | live-phase03-preservation.log |
+
+
 ## Final security and Windows gates - 2026-12-06 (latest)
 
 Restored API execution additionally PASS: test-owned loopback3070 process served all10 restored attachments after login under production validation/CSRF, using non-admin account and new restored DB only. Own test process stopped afterward; live3040/3041 still200. This does not establish packaged Windows service/reboot acceptance. Evidence restored-api-startup.log; post-rehearsal-service-check.log.

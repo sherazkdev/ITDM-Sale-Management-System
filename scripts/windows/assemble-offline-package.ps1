@@ -52,10 +52,19 @@ $robocopyArgs = @(
   "/E",
   "/XD", "rehearsal", ".git", "node_modules\.cache", "apps\api\storage", "apps\api\storage-test", "apps\api\storage-staging",
   "backups", "backups-rotation-test", ".reference", "apps\web\.next-acceptance", "apps\web\.next-acceptance-next", "apps\api\dist-acceptance", "apps\web\test-results", "apps\web\test-results-resumed", "apps\web\playwright-report", "apps\web\e2e\.auth",
-  "apps\web\.next-acceptance-3", "apps\web\.next-acceptance-4", "apps\api\dist-acceptance-3", "apps\api\dist-acceptance-4", "apps\api\dist-acceptance-5",
+  "apps\web\.next-acceptance-3", "apps\web\.next-acceptance-4", "apps\web\.next-acceptance-5", "apps\api\dist-acceptance-3", "apps\api\dist-acceptance-4", "apps\api\dist-acceptance-5", "apps\api\dist-live-corrections", "dist-acceptance",
   "data", "storage", "storage-test", "storage-staging", "deploy\free-tier", "requirements", ".codex", ".idea",
   "/XF", ".env*", "*.uri", "*.log"
 )
+# Scope exclusions to exact repository paths; bare 'storage'/'data' would also
+# remove application source modules and dependency resources with those names.
+$inDirectoryExclusions = $false
+$robocopyArgs = $robocopyArgs | ForEach-Object {
+  if ($_ -eq '/XD') { $inDirectoryExclusions = $true; $_ }
+  elseif ($_ -eq '/XF') { $inDirectoryExclusions = $false; $_ }
+  elseif ($inDirectoryExclusions -and -not [IO.Path]::IsPathRooted($_)) { Join-Path $RepoRoot $_ }
+  else { $_ }
+}
 & robocopy @robocopyArgs /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed with exit $LASTEXITCODE" }
 

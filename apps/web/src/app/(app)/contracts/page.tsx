@@ -19,7 +19,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
 import { ReportListExportMenu } from "@/components/data-management/ReportListExportMenu";
 import { contractListCell } from "@/lib/list-entity-cells";
-import { ApiClientError } from "@/lib/api/client";
+import { ListLoadBoundary } from "@/components/common/ListLoadBoundary";
 import { formatCurrency, formatDateOnly } from "@/lib/utils";
 
 function expiringBeforeDate(days: number): string {
@@ -155,15 +155,7 @@ export default function ContractsPage() {
         />
       </div>
 
-      {isError ? (
-        <Card className="p-4 text-sm text-destructive">
-          {error instanceof ApiClientError ? error.message : "Failed to load contracts."}{" "}
-          <Button variant="link" className="h-auto p-0" onClick={() => refetch()}>
-            Retry
-          </Button>
-        </Card>
-      ) : null}
-
+      <ListLoadBoundary isError={isError} error={error} label="contracts" onRetry={refetch}>
       <Card className="overflow-hidden">
         <DataTable
           tableId="contracts"
@@ -196,6 +188,7 @@ export default function ContractsPage() {
           />
         </div>
       </Card>
+      </ListLoadBoundary>
     </div>
   );
 }
