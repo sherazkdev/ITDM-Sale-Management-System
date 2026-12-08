@@ -5,6 +5,8 @@ import {execFileSync} from 'node:child_process';
 import crypto from 'node:crypto';
 const source=process.cwd(),dest=path.resolve(process.argv[2]||'');
 if(!process.argv[2]||fs.existsSync(dest)||dest.startsWith(source+path.sep))throw Error('Specify a NEW package directory outside the source tree');
+const license=process.env.ITDMS_NODE_LICENSE_PATH || path.join(path.dirname(process.execPath),'LICENSE');
+if(!fs.existsSync(license)||!fs.readFileSync(license,'utf8').startsWith('Node.js is licensed for use as follows:'))throw Error('Provide the reviewed official license matching the bundled Node version through ITDMS_NODE_LICENSE_PATH');
 for(const required of ['apps/api/dist/index.js','apps/web/.next/BUILD_ID','node_modules/.prisma/client/index.js'])if(!fs.existsSync(path.join(source,required)))throw Error('Required fresh build missing: '+required);
 const sha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const sourceChanges=execFileSync('git',['diff','HEAD','--name-only'],{encoding:'utf8'}).trim().split('\n').filter(p=>p && p!=='apps/web/next-env.d.ts');
@@ -29,7 +31,7 @@ for(const name of ['Issuance.xlsx','Return.xlsx']){
 }
 fs.copyFileSync(process.execPath,path.join(dest,'runtime/node.exe'));
 if(process.env.ITDMS_NSSM_EXE)fs.copyFileSync(process.env.ITDMS_NSSM_EXE,path.join(dest,'runtime/nssm.exe'));
-const license=path.join(path.dirname(process.execPath),'LICENSE');if(fs.existsSync(license))fs.copyFileSync(license,path.join(dest,'runtime/NODE-LICENSE.txt'));
+fs.copyFileSync(license,path.join(dest,'runtime/NODE-LICENSE.txt'));
 for(const name of ['env.api.production.example','env.web.production.example'])fs.copyFileSync(path.join(source,'deploy/windows',name),path.join(dest,'config',name));
 for(const name of windowsAllow)if(fs.existsSync(path.join(source,'scripts/windows',name)))fs.copyFileSync(path.join(source,'scripts/windows',name),path.join(dest,'install/scripts',name));
 for(const name of ['INSTALL_CLIENT_WINDOWS.md','START_STOP_TROUBLESHOOTING.md','BACKUP_RESTORE_CLIENT.md','CLIENT_UAT_CHECKLIST.md','FINAL_DELIVERY_REPORT.md'])if(fs.existsSync(path.join(source,'docs/deployment',name)))fs.copyFileSync(path.join(source,'docs/deployment',name),path.join(dest,name));
