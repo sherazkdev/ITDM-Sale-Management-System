@@ -1,13 +1,24 @@
-ï»¿# Start ITDMS production API + Web from packaged layout. No Windows service registration.
+# Start ITDMS production API + Web from packaged layout. No Windows service registration.
 param(
-  [string] $PackageRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\rehearsal\offline-pack")).Path,
+  [string] $PackageRoot = 'C:\ITDMS',
   [string] $ApiEnvFile = "",
-  [int] $ApiPort = 3010,
-  [int] $WebPort = 3012
+  [int] $ApiPort = 3000,
+  [int] $WebPort = 3011
 )
 
 $ErrorActionPreference = "Stop"
 $appRoot = Join-Path $PackageRoot "app"
+$settingsPath=Join-Path $PackageRoot 'config\installation.json'
+if(Test-Path -LiteralPath $settingsPath){
+  $settings=Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+  if(-not $PSBoundParameters.ContainsKey('ApiPort')){$ApiPort=[int]$settings.apiPort}
+  if(-not $PSBoundParameters.ContainsKey('WebPort')){$WebPort=[int]$settings.webPort}
+}
+$nodeExe=Join-Path $PackageRoot 'runtime\node.exe'
+if(-not (Test-Path -LiteralPath $nodeExe)){ $nodeExe=(Get-Command node -ErrorAction Stop).Source }
+foreach($port in @($ApiPort,$WebPort)){
+  if(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue){throw "Port $port already in use; no duplicate processes started"}
+}
 $logs = Join-Path $PackageRoot "logs"
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 
@@ -18,6 +29,9 @@ if (-not (Test-Path $ApiEnvFile)) {
   Write-Error "Missing api env: $ApiEnvFile"
 }
 
+# The explicit installation configuration is authoritative; never inherit a developer database.
+foreach($key in @('DATABASE_URL','SESSION_SECRET','STORAGE_ROOT','ITDMS_ISSUANCE_TEMPLATE_PATH','ITDMS_RETURN_TEMPLATE_PATH','ITDMS_ACCEPTANCE_BUILD')){Remove-Item "env:$key" -ErrorAction SilentlyContinue}
+$env:HOST='127.0.0.1'
 Get-Content $ApiEnvFile | ForEach-Object {
   $t = $_.Trim()
   if (-not $t -or $t.StartsWith("#")) { return }
@@ -29,6 +43,8 @@ Get-Content $ApiEnvFile | ForEach-Object {
   Set-Item -Path "env:$k" -Value $v
 }
 
+if($env:HOST -notin @('127.0.0.1','localhost')){throw 'Standalone startup requires a loopback HOST'}
+if(-not $env:DATABASE_URL -or -not $env:SESSION_SECRET -or -not $env:STORAGE_ROOT){throw 'Explicit database, session secret and persistent storage configuration required'}
 $env:PORT = "$ApiPort"
 $env:NODE_ENV = "production"
 if (-not $env:ITDMS_ISSUANCE_TEMPLATE_PATH) { $env:ITDMS_ISSUANCE_TEMPLATE_PATH = Join-Path $PackageRoot "data\client-templates\Issuance.xlsx" }
@@ -60,7 +76,7 @@ $webPidFile = Join-Path $logs "itdms-web.pid"
 if (Test-Path $apiPidFile) {
   $old = Get-Content $apiPidFile -ErrorAction SilentlyContinue
   if ($old -and (Get-Process -Id $old -ErrorAction SilentlyContinue)) {
-    Write-Error "API already running PID $old â€” run stop-itdms-production.ps1 first"
+    Write-Error "API already running PID $old — run stop-itdms-production.ps1 first"
   }
 }
 
@@ -75,7 +91,7 @@ $databasePort = if ($databaseUri.Port -gt 0) { $databaseUri.Port } else { 5432 }
 $apiLog = Join-Path $logs "api.stdout.log"
 $apiErr = Join-Path $logs "api.stderr.log"
 $apiEntry = Join-Path $appRoot "apps\api\dist\index.js"
-$apiProc = Start-Process -FilePath "node" -ArgumentList ('"' + $apiEntry + '"') `
+$apiProc = Start-Process -FilePath $nodeExe -ArgumentList ('"' + $apiEntry + '"') `
   -WorkingDirectory (Join-Path $appRoot "apps\api") `
   -RedirectStandardOutput $apiLog -RedirectStandardError $apiErr -PassThru -WindowStyle Hidden
 $apiProc.Id | Set-Content $apiPidFile
@@ -91,17 +107,19 @@ for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Seconds 1
   }
 }
-if (-not $ready.success) { throw "API health failed after wait" }
+if (-not $ready.success) { if(-not $apiProc.HasExited){Stop-Process -InputObject $apiProc}; throw "API health failed after wait; only the newly started API was stopped" }
 
+# The frontend proxy does not need database credentials or the API signing secret.
+foreach($key in @('DATABASE_URL','SESSION_SECRET')){Remove-Item "env:$key" -ErrorAction SilentlyContinue}
 $env:PORT = "$WebPort"
 $webLog = Join-Path $logs "web.stdout.log"
 $webErr = Join-Path $logs "web.stderr.log"
 $webCwd = Join-Path $appRoot "apps\web"
 $nextCli = Join-Path $appRoot "node_modules\next\dist\bin\next"
 if (-not (Test-Path $nextCli)) {
-  Write-Error "Packaged Next.js binary missing at $nextCli â€” re-run assemble-offline-package after npm ci && build"
+  Write-Error "Packaged Next.js binary missing at $nextCli — re-run assemble-offline-package after npm ci && build"
 }
-$webProc = Start-Process -FilePath "node" -ArgumentList ('"' + $nextCli + '"'), "start", "-p", "$WebPort" `
+$webProc = Start-Process -FilePath $nodeExe -ArgumentList ('"' + $nextCli + '"'), "start", "--hostname", "127.0.0.1", "-p", "$WebPort" `
   -WorkingDirectory $webCwd `
   -RedirectStandardOutput $webLog -RedirectStandardError $webErr -PassThru -WindowStyle Hidden
 $webProc.Id | Set-Content $webPidFile
@@ -109,3 +127,12 @@ $webProc.Id | Set-Content $webPidFile
 
 Write-Host "API PID $($apiProc.Id) port $ApiPort | Web PID $($webProc.Id) port $WebPort"
 Write-Host "Browser: http://127.0.0.1:${WebPort}"
+
+$webReady=$false
+for($i=0;$i -lt 30;$i++){
+  try{if((Invoke-WebRequest "http://127.0.0.1:$WebPort/login" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200){$webReady=$true;break}}catch{Start-Sleep -Milliseconds 500}
+}
+if(-not $webReady){
+  foreach($owned in @($webProc,$apiProc)){if(-not $owned.HasExited){Stop-Process -InputObject $owned}}
+  throw 'Frontend readiness failed; only newly started package processes stopped'
+}
