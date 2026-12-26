@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PoSearchResult } from "../src/lib/api/search";
-import { REPORT_DEFINITIONS } from "../src/lib/api/reports";
+import * as apiClient from "../src/lib/api/client";
+import { downloadReportExport, fetchReportJson, REPORT_DEFINITIONS } from "../src/lib/api/reports";
 
 /** Mirrors UI cell formatters on `/search` for serialization-aligned fields. */
 function formatMovementEmployee(
@@ -176,11 +177,28 @@ describe("PO search hub field mapping", () => {
   });
 });
 
-describe("Purchase order report catalog copy", () => {
-  it("does not claim line-level PO export", () => {
+describe("Detailed PO/LVO reporting", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("describes material and service lines in the report catalog", () => {
     const poReport = REPORT_DEFINITIONS.find((r) => r.slug === "purchase-orders");
-    expect(poReport).toBeDefined();
-    expect(poReport!.description.toLowerCase()).toContain("header");
-    expect(poReport!.description.toLowerCase()).not.toMatch(/line summary/);
+    expect(poReport?.description).toMatch(/\bPO and LVO\b/i);
+    expect(poReport?.description).toMatch(/\bmaterial and service lines\b/i);
+  });
+
+  it("requests line details for the PO/LVO JSON preview", async () => {
+    const apiGet = vi.spyOn(apiClient, "apiGet").mockResolvedValue({});
+    await fetchReportJson("purchase-orders");
+    expect(apiGet).toHaveBeenCalledWith("/reports/purchase-orders?format=json&detail=lines");
+  });
+
+  it.each(["csv", "xlsx", "pdf"] as const)("requests line details for the PO/LVO %s export", async (format) => {
+    const apiFetchBinary = vi.spyOn(apiClient, "apiFetchBinary").mockResolvedValue({
+      blob: new Blob(),
+      headers: new Headers(),
+    });
+    vi.spyOn(apiClient, "saveBlobAsFile").mockImplementation(() => {});
+    await downloadReportExport("purchase-orders", format);
+    expect(apiFetchBinary).toHaveBeenCalledWith(`/reports/purchase-orders?format=${format}&detail=lines`);
   });
 });

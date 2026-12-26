@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FORM_HINTS } from "@/lib/form-field-hints";
 import { FormField } from "@/components/forms/FormField";
+import { ContractAssignmentFields, ContractDepartment, ContractEndUser } from "@/components/forms/ContractAssignments";
 import { fieldErrorMessage, fieldHasError } from "@/lib/forms/field-error";
 import { SearchableSelect } from "@/components/forms/SearchableSelect";
 import { useUnsavedChangesWarning } from "@/lib/hooks/use-unsaved-changes-warning";
@@ -70,7 +71,7 @@ export default function NewContractPage() {
       vendorId: "",
       startDate: "",
       expiryDate: "",
-      contractValue: undefined,
+      contractValue: "",
       currency: "USD",
       renewalStatus: "",
     },
@@ -146,7 +147,9 @@ export default function NewContractPage() {
         }
       >
         <form
-          onSubmit={handleSubmit((values) => mutation.mutate(values))}
+          onSubmit={handleSubmit((values) => {
+            if (!mutation.isPending && !mutation.isSuccess) mutation.mutate(values);
+          })}
           className="flex flex-col gap-6"
           noValidate
         >
@@ -199,7 +202,7 @@ export default function NewContractPage() {
               </FormField>
 
               <FormField
-                label="Start date"
+                label="Contract Date"
                 htmlFor="startDate"
                 required
                 description="First day the contract obligations are effective."
@@ -213,7 +216,7 @@ export default function NewContractPage() {
                 />
               </FormField>
               <FormField
-                label="Expiry date"
+                label="Contract Expiry Date"
                 htmlFor="expiryDate"
                 required
                 description="Last day of coverage — drives renewal notifications."
@@ -234,9 +237,7 @@ export default function NewContractPage() {
               >
                 <Input
                   id="contractValue"
-                  type="number"
-                  min={0}
-                  step="0.01"
+                  inputMode="decimal"
                   error={fieldHasError("contractValue", touchedFields, isSubmitted, errors)}
                   {...register("contractValue")}
                 />
@@ -256,6 +257,9 @@ export default function NewContractPage() {
               >
                 <Input id="renewalStatus" {...register("renewalStatus")} />
               </FormField>
+              <ContractAssignmentFields prefix="" register={register} errors={errors} />
+              <Controller control={control} name="departmentId" render={({ field }) => <ContractDepartment {...field} />} />
+              <Controller control={control} name="endUserId" render={({ field }) => <ContractEndUser {...field} />} />
             </CardContent>
           </Card>
 
@@ -263,7 +267,7 @@ export default function NewContractPage() {
             <Button type="button" variant="outline" size="md" asChild>
               <Link href="/contracts">Cancel</Link>
             </Button>
-            <Button type="submit" size="md" loading={mutation.isPending}>
+            <Button type="submit" size="md" loading={mutation.isPending} disabled={mutation.isSuccess}>
               Create contract
             </Button>
           </CreateFormActions>

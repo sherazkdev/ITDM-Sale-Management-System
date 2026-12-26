@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { previewOrderClassification, lineTotalCents } from "../src/lib/domain/po-classification";
+import { formatOrderCents, previewOrderClassification, previewExactOrderTotals, lineTotalCents } from "../src/lib/domain/po-classification";
+
+it("keeps order cents exact beyond the safe integer range for Number", () => {
+  const { totalCents } = previewExactOrderTotals({
+    currency: "USD",
+    lines: [{ quantity: "3", unitPrice: "1000000000000000.01" }],
+  });
+  expect(totalCents).toBe(300000000000000003n);
+  expect(formatOrderCents(totalCents, "USD")).toBe("$3,000,000,000,000,000.03");
+});
 import { purchaseOrderStatusLabel } from "../src/lib/domain/purchase-order-ui";
 
 describe("PO / LVO classification preview (mirrors API rule)", () => {

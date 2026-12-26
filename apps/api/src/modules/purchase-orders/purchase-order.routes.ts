@@ -8,6 +8,7 @@ import { PermissionKeys } from "../../shared/auth/permissions.js";
 import {
   createPurchaseOrderSchema,
   purchaseOrderLineSchema,
+  updatePurchaseOrderLineSchema,
   updatePurchaseOrderSchema,
 } from "./purchase-order.schema.js";
 import type { PurchaseOrderController } from "./purchase-order.controller.js";
@@ -72,6 +73,7 @@ export function createPurchaseOrderRouter(deps: {
     validateBody(updatePurchaseOrderSchema),
     deps.purchaseOrderController.update,
   );
+  router.delete("/:id", requirePermission(PermissionKeys.purchaseOrdersManage), deps.purchaseOrderController.deleteOrder);
   router.post(
     "/:id/lines",
     requirePermission(PermissionKeys.purchaseOrdersManage),
@@ -82,6 +84,12 @@ export function createPurchaseOrderRouter(deps: {
     "/:id/lines/:lineId",
     requirePermission(PermissionKeys.purchaseOrdersManage),
     deps.purchaseOrderController.removeLine,
+  );
+  router.patch(
+    "/:id/lines/:lineId",
+    requirePermission(PermissionKeys.purchaseOrdersManage),
+    validateBody(updatePurchaseOrderLineSchema),
+    deps.purchaseOrderController.updateLine,
   );
   router.post(
     "/:id/submit",

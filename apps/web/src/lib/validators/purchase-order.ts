@@ -4,14 +4,32 @@ const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 
 const optionalText = (max: number) => z.string().max(max).optional().or(z.literal(""));
 const optionalDate = dateOnly.optional().or(z.literal(""));
+const currencyCode = z.string().trim().regex(/^[A-Za-z]{3}$/, "Use a three-letter currency code");
+const orderFormDetails = {
+  expenseType: z.enum(["OPEX", "CAPEX"]).nullable().optional(),
+  plant: z.enum(["P001", "P002"]).nullable().optional(),
+  prNumber: z.string().trim().max(64).nullable().optional(),
+  requisitionerId: z.string().regex(/^\d+$/).nullable().optional(),
+  approvedBy: z.string().trim().max(255).nullable().optional(),
+  glAccountOrCostCenter: z.string().trim().max(128).nullable().optional(),
+  orderNetwork: z.string().trim().max(128).nullable().optional(),
+};
+
+function lineDecimal(scale: number, allowZero: boolean) {
+  return z.union([z.string().trim(), z.number().finite()]).refine((value) => {
+    const [whole, fraction = ""] = String(value).split(".");
+    return /^\d+(?:\.\d+)?$/.test(String(value)) && (allowZero || /[1-9]/.test(String(value)))
+      && whole!.replace(/^0+/, "").length <= 18 - scale && fraction.replace(/0+$/, "").length <= scale;
+  }, `Use a ${allowZero ? "non-negative" : "positive"} decimal with up to ${scale} decimal places`);
+}
 
 /** One editable line on the create form (numbers arrive as strings from inputs). */
 export const purchaseOrderDraftLineSchema = z.object({
   description: z.string().trim().min(1, "Description is required").max(512),
   lineType: z.string().min(1).max(32),
   unitOfMeasure: optionalText(32),
-  quantity: z.coerce.number({ invalid_type_error: "Enter a quantity" }).positive("Quantity must be > 0"),
-  unitPrice: z.coerce.number({ invalid_type_error: "Enter a unit price" }).nonnegative("Unit price cannot be negative"),
+  quantity: lineDecimal(4, false),
+  unitPrice: lineDecimal(2, true),
 });
 
 export const createPurchaseOrderSchema = z
@@ -21,7 +39,7 @@ export const createPurchaseOrderSchema = z
     vendorId: z.string().min(1, "Vendor is required"),
     contractId: z.string().optional().or(z.literal("")),
     poDate: dateOnly,
-    currency: z.string().length(3, "Use 3-letter currency code"),
+    currency: currencyCode,
     validUntil: optionalDate,
     subject: optionalText(255),
     quotationReference: optionalText(128),
@@ -35,6 +53,7 @@ export const createPurchaseOrderSchema = z
     fxRateDate: optionalDate,
     fxRateSource: optionalText(255),
     lines: z.array(purchaseOrderDraftLineSchema).max(200).optional(),
+    ...orderFormDetails,
   })
   .superRefine((v, ctx) => {
     const rate = v.fxRateToUsd?.trim();
@@ -54,7 +73,8 @@ export const createPurchaseOrderSchema = z
 
 export const updatePurchaseOrderSchema = z.object({
   poDate: dateOnly.optional(),
-  currency: z.string().length(3).optional(),
+  currency: currencyCode.optional(),
+  vendorId: z.string().regex(/^\d+$/).optional(),
   contractId: z.string().nullable().optional(),
   validUntil: dateOnly.nullable().optional().or(z.literal("")),
   subject: z.string().max(255).nullable().optional(),
@@ -68,15 +88,11 @@ export const updatePurchaseOrderSchema = z.object({
   fxRateToUsd: z.number().positive().nullable().optional(),
   fxRateDate: dateOnly.nullable().optional(),
   fxRateSource: z.string().max(255).nullable().optional(),
+  ...orderFormDetails,
 });
 
-export const purchaseOrderLineSchema = z.object({
+export const purchaseOrderLineSchema = purchaseOrderDraftLineSchema.extend({
   lineNumber: z.coerce.number().int().positive(),
-  description: z.string().min(1).max(512),
-  lineType: z.string().min(1).max(32),
-  unitOfMeasure: z.string().max(32).optional(),
-  quantity: z.coerce.number().positive(),
-  unitPrice: z.coerce.number().nonnegative(),
 });
 
 export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;

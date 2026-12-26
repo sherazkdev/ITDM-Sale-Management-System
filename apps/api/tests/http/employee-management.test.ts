@@ -218,13 +218,20 @@ describe("Employee management security and data integrity", () => {
     expect(restrictedExport.body.data.header).not.toContain("cnicNumber");
     expect(restrictedExport.body.data.header).not.toContain("personalPhone");
     expect(restrictedExport.body.data.header).not.toContain("personalEmail");
+    for (const field of ["gender", "dateOfBirth", "address"]) {
+      expect(restrictedExport.body.data.header).not.toContain(field);
+    }
 
     const privilegedExport = await request(app)
       .get("/api/v1/reports/employees")
       .query({ format: "json" })
       .set(sessionRequestHeaders(adminCookie))
       .expect(200);
-    expect(privilegedExport.body.data.header).toContain("cnicNumber");
+    const { header, rows } = privilegedExport.body.data;
+    const row = rows.find((entry: string[]) => entry[0] === employeeNumber);
+    expect(row[header.indexOf("cnicNumber")]).toBe(
+      `${cnicNumber.slice(0, 5)}-${cnicNumber.slice(5, 12)}-${cnicNumber.slice(12)}`,
+    );
   });
 
   it("imports legacy contact columns through the same contact synchronization path", async () => {

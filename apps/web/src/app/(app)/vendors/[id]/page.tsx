@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Archive, ArrowLeft, Pencil } from "lucide-react";
 
+import { useRecordEditDialog } from "@/lib/hooks/use-record-edit-dialog";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
 import { StatusPill } from "@/components/common/StatusPill";
@@ -42,7 +43,6 @@ export default function VendorDetailPage() {
   const { hasPermission } = useAuth();
   const canManage = hasPermission(PermissionKeys.vendorsManage);
 
-  const [editOpen, setEditOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
 
   const { data: vendor, isLoading, isError, error, refetch } = useQuery({
@@ -51,6 +51,7 @@ export default function VendorDetailPage() {
     enabled: !!id,
   });
 
+  const [editOpen, setEditOpen] = useRecordEditDialog(canManage && !!vendor?.isActive);
   const editForm = useForm<UpdateVendorInput>({
     resolver: zodResolver(updateVendorSchema),
     values: vendor

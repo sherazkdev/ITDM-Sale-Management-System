@@ -8,6 +8,7 @@ const movementLineSchema = z.object({
 const movementHeaderSchema = z.object({
   employeeId: z.string().min(1, "Employee is required"),
   referenceNumber: z.string().max(64).optional().or(z.literal("")),
+  location: z.string().trim().max(255).optional(),
   occurredAt: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.string().datetime().optional(),

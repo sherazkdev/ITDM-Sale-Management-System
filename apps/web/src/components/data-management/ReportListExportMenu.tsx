@@ -51,6 +51,7 @@ export function ReportListExportMenu({
     try {
       const params: Record<string, string | undefined> = {
         format,
+        ...(spec.reportSlug === "purchase-orders" ? { detail: "lines" } : {}),
         ...(scope === "filtered" ? filterParams : {}),
       };
       const qs = toQueryString(params);

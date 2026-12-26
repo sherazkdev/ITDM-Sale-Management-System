@@ -11,6 +11,7 @@ import { toPublicJson } from "../../shared/json/serialize.js";
 import {
   createPurchaseOrderSchema,
   purchaseOrderLineSchema,
+  updatePurchaseOrderLineSchema,
   updatePurchaseOrderSchema,
 } from "./purchase-order.schema.js";
 import type { PurchaseOrderService } from "./purchase-order.service.js";
@@ -115,6 +116,23 @@ export class PurchaseOrderController {
       { actorUserId: req.principal?.userId, requestId: getRequestId(req) },
     );
     sendSuccess(res, toPublicJson(po), { requestId: getRequestId(req) });
+  });
+
+  updateLine = asyncHandler(async (req: Request, res: Response) => {
+    const po = await this.service.updateLine(
+      parsePoId(String(req.params.id)),
+      parseLineId(String(req.params.lineId)),
+      req.body as z.infer<typeof updatePurchaseOrderLineSchema>,
+      { actorUserId: req.principal?.userId, requestId: getRequestId(req) },
+    );
+    sendSuccess(res, toPublicJson(po), { requestId: getRequestId(req) });
+  });
+
+  deleteOrder = asyncHandler(async (req: Request, res: Response) => {
+    await this.service.deleteOrder(parsePoId(String(req.params.id)), {
+      actorUserId: req.principal?.userId, requestId: getRequestId(req),
+    });
+    sendSuccess(res, { deleted: true }, { requestId: getRequestId(req) });
   });
 
   submit = asyncHandler((_req: Request, _res: Response) => {

@@ -20,18 +20,19 @@ export class NonAssetStockRepository {
       where: { stockItemId },
       include: {
         category: true,
-        purchaseOrder: { select: { purchaseOrderId: true, poNumber: true, poDate: true } },
+        purchaseOrder: { select: { purchaseOrderId: true, poNumber: true, poDate: true, orderType: true } },
       },
     });
   }
 
   async list(
     query: PaginationQuery,
-    filters: { search?: string; categoryId?: bigint; unitOfMeasure?: string },
+    filters: { search?: string; categoryId?: bigint; unitOfMeasure?: string; stockItemIds?: bigint[] },
   ) {
     const where: Prisma.NonAssetStockItemWhereInput = {
       ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
       ...(filters.unitOfMeasure ? { unitOfMeasure: filters.unitOfMeasure } : {}),
+      ...(filters.stockItemIds ? { stockItemId: { in: filters.stockItemIds } } : {}),
       ...(filters.search
         ? {
             OR: [
@@ -61,8 +62,8 @@ export class NonAssetStockRepository {
     return { items, total };
   }
 
-  update(stockItemId: bigint, data: Prisma.NonAssetStockItemUpdateInput) {
-    return this.prisma.nonAssetStockItem.update({
+  update(stockItemId: bigint, data: Prisma.NonAssetStockItemUpdateInput, client: Prisma.TransactionClient = this.prisma) {
+    return client.nonAssetStockItem.update({
       where: { stockItemId },
       data,
       include: {

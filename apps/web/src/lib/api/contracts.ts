@@ -13,6 +13,16 @@ export type Contract = {
   renewalStatus: string | null;
   documentPath: string | null;
   vendor?: { vendorId: string; vendorName: string };
+  durationDays: number;
+  remainingDays: number;
+  expired: boolean;
+  plant?: "P001" | "P002" | null;
+  budgetHead?: string | null;
+  accountAssignmentCategory?: string | null;
+  departmentId?: string | null;
+  department?: { departmentId: string; departmentName: string } | null;
+  endUserId?: string | null;
+  endUser?: { employeeId: string; employeeNumber: string; fullName: string } | null;
 };
 
 export type ContractListParams = {
@@ -60,6 +70,9 @@ export function createContract(input: CreateContractInput) {
   if (input.contractValue !== undefined) body.contractValue = input.contractValue;
   if (input.renewalStatus) body.renewalStatus = input.renewalStatus;
   if (input.currency) body.currency = input.currency.toUpperCase();
+  for (const field of ["plant", "budgetHead", "accountAssignmentCategory", "departmentId", "endUserId"] as const) {
+    if (input[field]) body[field] = input[field];
+  }
   return apiPost<Contract>("/contracts", body);
 }
 
@@ -68,6 +81,9 @@ export function updateContract(id: string, input: UpdateContractInput) {
   if (input.vendorId) body.vendorId = input.vendorId;
   if (input.currency) body.currency = input.currency.toUpperCase();
   else delete body.currency;
+  for (const field of ["plant", "departmentId", "endUserId"] as const) {
+    if (body[field] === "") body[field] = null;
+  }
   return apiPatch<Contract>(`/contracts/${id}`, body);
 }
 
@@ -81,6 +97,8 @@ export type ContractFinancialSummary = {
   outstanding: string | null;
   draftInvoiced: string | null;
   remainingUninvoiced: string | null;
+  remainingValue: string | null;
+  mixedCurrency: boolean;
   overInvoiced: boolean;
   byCurrency: Array<{
     currency: string;

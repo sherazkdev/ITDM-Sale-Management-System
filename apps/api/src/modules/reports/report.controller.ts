@@ -4,6 +4,7 @@ import { sendSuccess } from "../../shared/http/response.js";
 import { getRequestId } from "../../shared/middleware/request-id.js";
 import { toPublicJson } from "../../shared/json/serialize.js";
 import { PermissionKeys } from "../../shared/auth/permissions.js";
+import { canViewAssetPurchaseCosts } from "../../shared/auth/finance-access.js";
 import type { ReportService } from "./report.service.js";
 
 function formatParam(req: Request): string {
@@ -44,14 +45,14 @@ export class ReportController {
 
   inventory = asyncHandler(async (req: Request, res: Response) => {
     const format = this.service.parseFormat(formatParam(req));
-    const data = await this.service.inventory(format);
+    const data = await this.service.inventory(format, req.principal ? canViewAssetPurchaseCosts(req.principal.permissions) : false);
     await this.service.logExport(req.principal?.userId, "inventory", getRequestId(req));
     sendReport(req, res, data, format);
   });
 
   assetRegister = asyncHandler(async (req: Request, res: Response) => {
     const format = this.service.parseFormat(formatParam(req));
-    const data = await this.service.assetRegister(format);
+    const data = await this.service.assetRegister(format, req.principal ? canViewAssetPurchaseCosts(req.principal.permissions) : false);
     await this.service.logExport(req.principal?.userId, "asset-register", getRequestId(req));
     sendReport(req, res, data, format);
   });
@@ -73,14 +74,22 @@ export class ReportController {
       typeof req.query.status === "string" && req.query.status.length > 0
         ? req.query.status
         : undefined;
-    const data = await this.service.purchaseOrders(format, { status, orderType: req.query.orderType === "LVO" || req.query.orderType === "PO" || req.query.orderType === "REVIEW" ? req.query.orderType : undefined });
+    const data = await this.service.purchaseOrders(format, {
+      status,
+      orderType: req.query.orderType === "LVO" || req.query.orderType === "PO" || req.query.orderType === "REVIEW"
+        ? req.query.orderType : undefined,
+      includeLines: req.query.detail === "lines",
+      search: typeof req.query.search === "string" ? req.query.search.trim() : undefined,
+    });
     await this.service.logExport(req.principal?.userId, "purchase-orders", getRequestId(req));
     sendReport(req, res, data, format);
   });
 
   contracts = asyncHandler(async (req: Request, res: Response) => {
     const format = this.service.parseFormat(formatParam(req));
-    const data = await this.service.contracts(format);
+    const permissions = req.principal?.permissions;
+    const data = await this.service.contracts(format,
+      permissions?.has(PermissionKeys.contractsRead) === true && permissions.has(PermissionKeys.invoicesRead));
     await this.service.logExport(req.principal?.userId, "contracts", getRequestId(req));
     sendReport(req, res, data, format);
   });

@@ -1,11 +1,12 @@
 ﻿"use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Building2 } from "lucide-react";
+import { Building2 } from "lucide-react";
 
+import { ManagementActions } from "@/components/common/ManagementActions";
+import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { DataTableToolbar } from "@/components/common/DataTableToolbar";
@@ -17,7 +18,6 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ListToolbar } from "@/components/crud/ListToolbar";
 import type { ActiveFilterChip } from "@/components/common/ActiveFilterChips";
 import { vendorListCell } from "@/lib/list-entity-cells";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FilterSelect } from "@/components/common/FilterSelect";
 import { fetchVendors, type Vendor } from "@/lib/api/vendors";
@@ -67,6 +67,9 @@ export default function VendorsPage() {
   });
 
   const rows = data?.data ?? [];
+  const canManage = hasPermission(PermissionKeys.vendorsManage);
+  const selection = useManagementSelection(rows.map((row) => row.vendorId));
+  const selected = rows.find((row) => selection.ids.has(row.vendorId));
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
 
@@ -121,14 +124,13 @@ export default function VendorsPage() {
       <PageHeader
         title="Vendors"
         description="Supplier details and contact information."
+        actionsAlignment="end"
         actions={
-          hasPermission(PermissionKeys.vendorsManage) ? (
-            <Button asChild size="md">
-              <Link href="/vendors/new">
-                <Plus className="h-4 w-4" />
-                Add vendor
-              </Link>
-            </Button>
+          canManage ? (
+            <ManagementActions entity="vendor" create="/vendors/new"
+              selectedCount={selection.ids.size}
+              edit={selected?.isActive ? `/vendors/${selected.vendorId}?edit=1` : undefined}
+              editUnavailable={selected ? "This vendor is inactive." : undefined} />
           ) : null
         }
       />
@@ -191,6 +193,7 @@ export default function VendorsPage() {
           onServerSortChange={list.onServerSortChange}
           data={rows}
           columns={columns}
+          selection={canManage ? selection : undefined}
           getRowId={(v) => v.vendorId}
           loading={isLoading}
           caption="Vendor directory"

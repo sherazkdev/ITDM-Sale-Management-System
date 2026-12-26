@@ -42,6 +42,14 @@ export type PurchaseOrder = {
   deliveryPeriod?: string | null;
   incoterms?: string | null;
   termsNotes?: string | null;
+  expenseType?: "OPEX" | "CAPEX" | null;
+  plant?: "P001" | "P002" | null;
+  prNumber?: string | null;
+  requisitionerId?: string | null;
+  approvedBy?: string | null;
+  glAccountOrCostCenter?: string | null;
+  orderNetwork?: string | null;
+  requisitioner?: { employeeId: string; fullName: string; employeeNumber: string } | null;
   lines?: PurchaseOrderLine[];
   vendor?: { vendorId: string; vendorName: string };
   contract?: { contractId: string; contractNumber: string } | null;
@@ -87,6 +95,13 @@ function cleanCreateBody(input: CreatePurchaseOrderInput) {
     "termsNotes",
     "fxRateDate",
     "fxRateSource",
+    "prNumber",
+    "approvedBy",
+    "glAccountOrCostCenter",
+    "orderNetwork",
+    "expenseType",
+    "plant",
+    "requisitionerId",
   ] as const) {
     const v = input[key]?.trim();
     if (v) body[key] = v;
@@ -98,8 +113,8 @@ function cleanCreateBody(input: CreatePurchaseOrderInput) {
       description: l.description.trim(),
       lineType: l.lineType,
       ...(l.unitOfMeasure?.trim() ? { unitOfMeasure: l.unitOfMeasure.trim() } : {}),
-      quantity: Number(l.quantity),
-      unitPrice: Number(l.unitPrice),
+      quantity: l.quantity,
+      unitPrice: l.unitPrice,
     }));
   }
   return body;
@@ -142,6 +157,14 @@ export function addPurchaseOrderLine(id: string, line: PurchaseOrderLineInput) {
 
 export function removePurchaseOrderLine(poId: string, lineId: string) {
   return apiDelete<PurchaseOrder>(`/purchase-orders/${poId}/lines/${lineId}`);
+}
+
+export function updatePurchaseOrderLine(poId: string, lineId: string, line: Omit<PurchaseOrderLineInput, "lineNumber">) {
+  return apiPatch<PurchaseOrder>(`/purchase-orders/${poId}/lines/${lineId}`, line);
+}
+
+export function deletePurchaseOrder(id: string) {
+  return apiDelete<{ deleted: true }>(`/purchase-orders/${id}`);
 }
 
 export function submitPurchaseOrder(id: string) {

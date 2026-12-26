@@ -1,9 +1,11 @@
 import { apiFetchBinary, apiGet, apiPost, saveBlobAsFile } from "./client";
 import type { IssueAssetsInput, ReturnAssetsInput } from "@/lib/validators/asset-movement";
+import type { Asset } from "./assets";
 
 export type MovementDocumentLine = {
   assetId: string;
-  asset?: { assetId: string; assetCode: string; assetName: string };
+  asset?: Pick<Asset, "assetId" | "assetCode" | "assetName" | "currentLocation" |
+    "itemDescription" | "linkedPoNumber" | "purchaseOrderConflict">;
   transaction?: { conditionNotes: string | null };
 };
 
@@ -14,7 +16,15 @@ export type MovementDocument = {
   occurredAt: string;
   employeeId: string;
   receivingDepartment?: string | null;
-  employee?: { employeeId: string; fullName: string; employeeNumber: string; department?: string | null };
+  location?: string | null;
+  employee?: {
+    employeeId: string;
+    fullName: string;
+    employeeNumber: string;
+    department?: string | null;
+    designation?: string | null;
+  } | null;
+  processedByUser?: { displayName: string } | null;
   lines: MovementDocumentLine[];
 };
 
@@ -27,6 +37,7 @@ function toMovementBody(input: IssueAssetsInput | ReturnAssetsInput) {
     employeeId: input.employeeId,
     ...(receivingDepartment ? { receivingDepartment } : {}),
     referenceNumber: input.referenceNumber || undefined,
+    location: input.location || undefined,
     occurredAt: input.occurredAt || undefined,
     assets: input.assets.map((a) => ({
       assetId: a.assetId,

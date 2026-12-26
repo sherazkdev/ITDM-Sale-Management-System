@@ -149,8 +149,12 @@ export class EmployeeService {
     return this.repository.lookup(search);
   }
 
-  async update(employeeId: bigint, input: UpdateEmployeeInput) {
-    const data: Prisma.EmployeeUpdateInput = {
+  async update(
+    employeeId: bigint,
+    input: UpdateEmployeeInput,
+    auditContext: { actorUserId?: bigint; requestId: string },
+  ) {
+    const data: Prisma.EmployeeUncheckedUpdateInput = {
       ...input,
       ...this.synchronizedContactFields(input),
     };
@@ -158,7 +162,18 @@ export class EmployeeService {
       Object.assign(data, await this.resolveDepartmentFields(input));
     }
     try {
-      return await this.repository.update(employeeId, data);
+      return await this.prisma.$transaction(async (tx) => {
+        const employee = await this.repository.update(employeeId, data, tx);
+        await this.audit.record({
+          ...auditContext,
+          action: "employee.update",
+          targetType: "employee",
+          targetId: employeeId.toString(),
+          result: "success",
+          metadata: { fields: Object.keys(input) },
+        }, tx);
+        return employee;
+      });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError) {
         if (err.code === "P2025") {

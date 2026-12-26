@@ -52,39 +52,33 @@ export class InvoiceService {
     },
     auditContext: { actorUserId?: bigint; requestId?: string },
   ) {
-    const po = await this.prisma.purchaseOrder.findUnique({
-      where: { purchaseOrderId: input.purchaseOrderId },
-    });
-    if (!po) {
-      throw new AppError(ErrorCodes.VALIDATION_ERROR, "Purchase order not found", 422);
-    }
-    if (input.contractId !== undefined && (input.contractId ?? null) !== (po.contractId ?? null)) {
-      throw new AppError(
-        ErrorCodes.VALIDATION_ERROR,
-        "Contract must match the contract linked to the selected purchase order",
-        422,
-      );
-    }
     try {
-      const invoice = await this.prisma.invoice.create({
-        data: {
-          invoiceNumber: input.invoiceNumber.trim(),
-          purchaseOrder: { connect: { purchaseOrderId: input.purchaseOrderId } },
-          invoiceDate: new Date(`${input.invoiceDate}T00:00:00.000Z`),
-          invoiceAmount: toDecimal(input.invoiceAmount),
-          currency: normalizeCurrency(po.currency),
-          paymentStatus: InvoicePaymentStatus.unpaid,
-        },
+      return await runInTransaction(this.prisma, async (tx) => {
+        // Read the currency and contract under the same lock that protects order edits.
+        const [po] = await tx.$queryRaw<{ currency: string; contract_id: bigint | null }[]>`
+          SELECT currency, contract_id FROM purchase_orders
+          WHERE purchase_order_id = ${input.purchaseOrderId} FOR KEY SHARE
+        `;
+        if (!po) throw new AppError(ErrorCodes.VALIDATION_ERROR, "Purchase order not found", 422);
+        if (input.contractId !== undefined && input.contractId !== po.contract_id) {
+          throw new AppError(ErrorCodes.VALIDATION_ERROR, "Contract must match the contract linked to the selected purchase order", 422);
+        }
+        const invoice = await tx.invoice.create({
+          data: {
+            invoiceNumber: input.invoiceNumber.trim(),
+            purchaseOrderId: input.purchaseOrderId,
+            invoiceDate: new Date(`${input.invoiceDate}T00:00:00.000Z`),
+            invoiceAmount: toDecimal(input.invoiceAmount),
+            currency: normalizeCurrency(po.currency),
+            paymentStatus: InvoicePaymentStatus.unpaid,
+          },
+        });
+        await this.audit.record({
+          ...auditContext, action: "invoice.create", targetType: "invoice",
+          targetId: String(invoice.invoiceId), result: "success",
+        }, tx);
+        return invoice;
       });
-      await this.audit.record({
-        actorUserId: auditContext.actorUserId,
-        action: "invoice.create",
-        targetType: "invoice",
-        targetId: String(invoice.invoiceId),
-        result: "success",
-        requestId: auditContext.requestId,
-      });
-      return invoice;
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
         throw new AppError(ErrorCodes.CONFLICT, "Invoice number already exists", 409);

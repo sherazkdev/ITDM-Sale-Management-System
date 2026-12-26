@@ -9,24 +9,27 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft, Pencil, Trash2, UserX } from "lucide-react";
 
+import { useRecordEditDialog } from "@/lib/hooks/use-record-edit-dialog";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
-import { UserAvatar } from "@/components/ui/avatar";
 import {
   DetailField,
   DetailRecordLayout,
-  RecordOverviewCard,
 } from "@/components/crud/DetailRecordLayout";
 import { StatusPill } from "@/components/common/StatusPill";
 import { ConfirmDialog } from "@/components/crud/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormField } from "@/components/forms/FormField";
+import { EmployeeFormFields } from "@/components/employees/EmployeeFormFields";
+import { EmployeeCnicInput } from "@/components/employees/EmployeeCnicInput";
+import { formatEmployeeCnic } from "@/lib/domain/employee-cnic";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -40,7 +43,10 @@ import {
   fetchEmployee,
   updateEmployee,
 } from "@/lib/api/employees";
-import { updateEmployeeSchema, type UpdateEmployeeInput } from "@/lib/validators/employee";
+import {
+  updateEmployeeSchema,
+  type UpdateEmployeeInput,
+} from "@/lib/validators/employee";
 import { ApiClientError } from "@/lib/api/client";
 import { DepartmentSelect } from "@/components/forms/DepartmentSelect";
 
@@ -54,7 +60,6 @@ export default function EmployeeDetailPage() {
   const canReadPersonal = hasPermission(PermissionKeys.employeesPersonalRead);
   const canDelete = hasPermission(PermissionKeys.employeesDelete);
 
-  const [editOpen, setEditOpen] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmed, setDeleteConfirmed] = useState(false);
@@ -65,13 +70,12 @@ export default function EmployeeDetailPage() {
     enabled: !!id,
   });
 
-  const editForm = useForm<UpdateEmployeeInput>({
-    resolver: zodResolver(updateEmployeeSchema),
-    values: employee
+  const editValues: UpdateEmployeeInput | undefined = employee
       ? {
           fullName: employee.fullName,
           departmentId: employee.departmentId ?? "",
           designation: employee.designation ?? "",
+          positionPackage: employee.positionPackage ?? "",
           officialPhone: employee.officialPhone ?? "",
           officialEmail: employee.officialEmail ?? "",
           joiningDate: employee.joiningDate?.slice(0, 10) ?? "",
@@ -80,22 +84,29 @@ export default function EmployeeDetailPage() {
                 cnicNumber: employee.cnicNumber ?? "",
                 personalPhone: employee.personalPhone ?? "",
                 personalEmail: employee.personalEmail ?? "",
+                dateOfBirth: employee.dateOfBirth?.slice(0, 10) ?? "",
+                gender: employee.gender ?? "",
+                address: employee.address ?? "",
               }
             : {}),
         }
-      : undefined,
+      : undefined;
+  const [editOpen, setEditOpen] = useRecordEditDialog(canWrite && !!employee);
+  const editForm = useForm<UpdateEmployeeInput>({
+    mode: "onTouched",
+    resolver: zodResolver(updateEmployeeSchema),
+    values: editValues,
   });
+  const { dirtyFields, errors, isDirty } = editForm.formState;
 
   const updateMutation = useMutation({
     mutationFn: (input: UpdateEmployeeInput) => updateEmployee(id, input),
-    onSuccess: () => {
+    onSuccess: (updatedEmployee) => {
+      queryClient.setQueryData(["employee", id], updatedEmployee);
       toast.success("Employee updated");
       void queryClient.invalidateQueries({ queryKey: ["employee", id] });
       void queryClient.invalidateQueries({ queryKey: ["employees"] });
       setEditOpen(false);
-    },
-    onError: (err) => {
-      toast.error(err instanceof ApiClientError ? err.message : "Update failed");
     },
   });
 
@@ -160,7 +171,7 @@ export default function EmployeeDetailPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title={employee.fullName}
-        description={`Employee #${employee.employeeNumber}`}
+        description={`Employee ID ${employee.employeeNumber}`}
         breadcrumbs={[
           { label: "Employees", href: "/employees" },
           { label: employee.fullName },
@@ -175,7 +186,11 @@ export default function EmployeeDetailPage() {
             </Button>
             {canWrite && employee.isActive ? (
               <>
-                <Button variant="outline" size="md" onClick={() => setEditOpen(true)}>
+                <Button variant="outline" size="md" onClick={() => {
+                  editForm.reset(editValues);
+                  updateMutation.reset();
+                  setEditOpen(true);
+                }}>
                   <Pencil className="h-4 w-4" />
                   Edit
                 </Button>
@@ -202,37 +217,24 @@ export default function EmployeeDetailPage() {
         }
       />
 
-      <RecordOverviewCard>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          <UserAvatar name={employee.fullName} size={56} />
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold truncate">{employee.fullName}</h2>
-            <p className="text-sm text-muted-foreground">Employee #{employee.employeeNumber}</p>
-            <div className="mt-2">
-              <StatusPill status={employee.isActive ? "active" : "inactive"} dot />
-            </div>
-          </div>
-        </div>
-      </RecordOverviewCard>
-
       <DetailRecordLayout
         aside={
-          <SectionCard title="Contact">
-            <dl className="flex flex-col gap-3">
+          <SectionCard title="Contact information">
+            <dl className="flex flex-col gap-4 [overflow-wrap:anywhere]">
               <DetailField label="Official email" value={employee.officialEmail ?? "—"} />
-              <DetailField label="Official phone" value={employee.officialPhone ?? "—"} />
+              <DetailField label="Official contact number" value={employee.officialPhone ?? "—"} />
               {canReadPersonal ? (
                 <>
                   <DetailField label="Personal email" value={employee.personalEmail ?? "—"} />
-                  <DetailField label="Personal phone" value={employee.personalPhone ?? "—"} />
+                  <DetailField label="Personal contact number" value={employee.personalPhone ?? "—"} />
                 </>
               ) : null}
             </dl>
           </SectionCard>
         }
       >
-        <SectionCard title="Organization">
-          <dl className="grid gap-4 sm:grid-cols-2">
+        <SectionCard title="Employee information">
+          <dl className="grid gap-4 [overflow-wrap:anywhere] sm:grid-cols-2">
             <DetailField
               label="Department"
               value={
@@ -246,112 +248,78 @@ export default function EmployeeDetailPage() {
               />
             ) : null}
             <DetailField label="Designation" value={employee.designation ?? "—"} />
+            <DetailField label="Position Package" value={employee.positionPackage ?? "—"} />
             <DetailField
               label="Joining date"
               value={employee.joiningDate ? employee.joiningDate.slice(0, 10) : "—"}
             />
-            {canReadPersonal ? (
-              <DetailField label="CNIC" value={employee.cnicNumber ?? "—"} />
-            ) : null}
-            <DetailField label="Employee number" value={employee.employeeNumber} />
             <DetailField
               label="Status"
               value={<StatusPill status={employee.isActive ? "active" : "inactive"} dot />}
             />
           </dl>
         </SectionCard>
+        {canReadPersonal ? (
+          <SectionCard title="Personal details">
+            <dl className="grid gap-4 [overflow-wrap:anywhere] sm:grid-cols-2">
+              <DetailField label="CNIC" value={employee.cnicNumber ? formatEmployeeCnic(employee.cnicNumber) : "—"} />
+              <DetailField label="Date of birth" value={employee.dateOfBirth?.slice(0, 10) ?? "—"} />
+              <DetailField label="Gender" value={employee.gender ?? "—"} />
+              <DetailField
+                label="Address"
+                value={<span className="whitespace-pre-wrap break-words">{employee.address ?? "—"}</span>}
+              />
+            </dl>
+          </SectionCard>
+        ) : null}
       </DetailRecordLayout>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>Edit employee</DialogTitle>
+            <DialogDescription>{employee.fullName}</DialogDescription>
           </DialogHeader>
           <form
-            onSubmit={editForm.handleSubmit((values) => updateMutation.mutate(values))}
+            onSubmit={editForm.handleSubmit((values) => {
+              const changes = Object.fromEntries(
+                (Object.keys(dirtyFields) as (keyof UpdateEmployeeInput)[]).map((field) => [
+                  field, values[field],
+                ]),
+              ) as UpdateEmployeeInput;
+              if (!updateMutation.isPending) updateMutation.mutate(changes);
+            })}
             className="flex flex-col gap-4"
             noValidate
           >
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="edit-fullName">Full name</Label>
-              <Input
-                id="edit-fullName"
-                error={!!editForm.formState.errors.fullName}
-                {...editForm.register("fullName")}
-              />
-              {editForm.formState.errors.fullName ? (
-                <p className="text-xs text-destructive">{editForm.formState.errors.fullName.message}</p>
-              ) : null}
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5 sm:col-span-2">
-                <Label>Department</Label>
-                <Controller
-                  name="departmentId"
-                  control={editForm.control}
+            <EmployeeFormFields prefix="edit-" register={editForm.register} errors={errors}
+              showPersonal={canReadPersonal} legacyGender={employee.gender}
+              employeeIdField={
+                <FormField label="Employee ID" htmlFor="edit-employeeNumber">
+                  <Input id="edit-employeeNumber" readOnly value={employee.employeeNumber} />
+                </FormField>
+              }
+              departmentField={
+                <Controller name="departmentId" control={editForm.control}
                   render={({ field }) => (
-                    <DepartmentSelect
-                      value={field.value ?? ""}
-                      onChange={field.onChange}
-                      legacyDepartment={employee.department}
-                    />
-                  )}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-designation">Designation</Label>
-                <Input id="edit-designation" {...editForm.register("designation")} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-officialPhone">Official phone</Label>
-                <Input id="edit-officialPhone" {...editForm.register("officialPhone")} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-officialEmail">Official email</Label>
-                <Input id="edit-officialEmail" type="email" {...editForm.register("officialEmail")} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-joiningDate">Joining date</Label>
-                <Input id="edit-joiningDate" type="date" {...editForm.register("joiningDate")} />
-              </div>
-              {canReadPersonal ? (
-                <>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="edit-cnicNumber">CNIC</Label>
-                    <Input
-                      id="edit-cnicNumber"
-                      placeholder="12345-1234567-1"
-                      {...editForm.register("cnicNumber")}
-                    />
-                    {editForm.formState.errors.cnicNumber ? (
-                      <p className="text-xs text-destructive">
-                        {editForm.formState.errors.cnicNumber.message}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="edit-personalPhone">Personal phone</Label>
-                    <Input id="edit-personalPhone" {...editForm.register("personalPhone")} />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="edit-personalEmail">Personal email</Label>
-                    <Input id="edit-personalEmail" type="email" {...editForm.register("personalEmail")} />
-                    {editForm.formState.errors.personalEmail ? (
-                      <p className="text-xs text-destructive">
-                        {editForm.formState.errors.personalEmail.message}
-                      </p>
-                    ) : null}
-                  </div>
-                </>
-              ) : null}
-            </div>
+                    <DepartmentSelect value={field.value ?? ""} onChange={field.onChange} legacyDepartment={employee.department} />
+                  )} />
+              }
+              cnicField={
+                <Controller name="cnicNumber" control={editForm.control}
+                  render={({ field }) => (
+                    <EmployeeCnicInput {...field} id="edit-cnicNumber" value={field.value ?? ""} error={!!errors.cnicNumber} />
+                  )} />
+              }
+            />
+            {updateMutation.isError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {updateMutation.error instanceof ApiClientError ? updateMutation.error.message : "Update failed. Try again."}
+              </p>
+            ) : null}
             <DialogFooter className="gap-2 sm:gap-0">
-              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={updateMutation.isPending}>
-                Save changes
-              </Button>
+              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={!isDirty} loading={updateMutation.isPending}>Save changes</Button>
             </DialogFooter>
           </form>
         </DialogContent>

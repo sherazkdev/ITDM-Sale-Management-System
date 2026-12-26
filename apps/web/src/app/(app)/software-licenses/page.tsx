@@ -1,13 +1,14 @@
 ﻿"use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
 
 import { utcDatePlusDays } from "@/lib/domain/dashboard-links";
 
+import { ManagementActions } from "@/components/common/ManagementActions";
+import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { Pagination } from "@/components/common/Pagination";
@@ -66,6 +67,9 @@ export default function SoftwareLicensesPage() {
   });
 
   const rows = data?.data ?? [];
+  const canManage = hasPermission(PermissionKeys.licensesManage);
+  const selection = useManagementSelection(rows.map((row) => row.licenseId));
+  const selected = rows.find((row) => selection.ids.has(row.licenseId));
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
 
@@ -113,6 +117,7 @@ export default function SoftwareLicensesPage() {
       <PageHeader
         title="Software licenses"
         description="License register and expiry tracking."
+        actionsAlignment="end"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {hasPermission(PermissionKeys.reportsRead) ? (
@@ -121,13 +126,10 @@ export default function SoftwareLicensesPage() {
                 filterParams={{ before: expiringBefore || undefined }}
               />
             ) : null}
-            {hasPermission(PermissionKeys.licensesManage) ? (
-              <Button asChild size="md">
-                <Link href="/software-licenses/new">
-                  <Plus className="h-4 w-4" />
-                  New license
-                </Link>
-              </Button>
+            {canManage ? (
+              <ManagementActions entity="license" create="/software-licenses/new"
+              selectedCount={selection.ids.size}
+              edit={selected ? `/software-licenses/${selected.licenseId}?edit=1` : undefined} />
             ) : null}
           </div>
         }
@@ -197,6 +199,7 @@ export default function SoftwareLicensesPage() {
           onServerSortChange={list.onServerSortChange}
           data={rows}
           columns={columns}
+          selection={canManage ? selection : undefined}
           getRowId={(r) => r.licenseId}
           loading={isLoading}
           caption="Software license register"

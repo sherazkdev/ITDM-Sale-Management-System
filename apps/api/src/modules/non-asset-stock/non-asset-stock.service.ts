@@ -10,6 +10,7 @@ import { enrichNonAssetStockItem } from "./non-asset-stock.presenter.js";
 import { NonAssetStockMovementsService } from "./non-asset-stock-movements.service.js";
 import { NonAssetStockMovementType } from "@prisma/client";
 import { toDecimal } from "./non-asset-stock-quantities.js";
+import { inventoryDetailsData, inventorySubcategory, type InventoryDetailsInput } from "../../shared/domain/inventory-details.js";
 
 export class NonAssetStockService {
   private readonly movements: NonAssetStockMovementsService;
@@ -27,10 +28,12 @@ export class NonAssetStockService {
   }
 
   async register(
-    input: {
+    input: InventoryDetailsInput & {
       stockCode: string;
       itemName: string;
       itemType?: string;
+      inventoryType?: "Software" | "Hardware" | null;
+      itemIdentifier?: string | null;
       categoryId?: bigint;
       quantityOnHand: number;
       unitOfMeasure: string;
@@ -40,6 +43,7 @@ export class NonAssetStockService {
       notes?: string;
     },
     auditContext: { actorUserId?: bigint; requestId?: string },
+    includeFinancials = false,
   ) {
     const stockCode = normalizeStockCode(input.stockCode);
     if (input.purchaseOrderId) {
@@ -57,12 +61,16 @@ export class NonAssetStockService {
     const qty = toDecimal(input.quantityOnHand);
     try {
       const item = await this.prisma.$transaction(async (tx) => {
+        const category = input.subcategory ? await inventorySubcategory(tx, input.subcategory)
+          : input.categoryId ? { categoryId: input.categoryId } : undefined;
         const created = await tx.nonAssetStockItem.create({
           data: {
             stockCode,
             itemName: input.itemName.trim(),
-            itemType: input.itemType?.trim() || null,
-            category: input.categoryId ? { connect: { categoryId: input.categoryId } } : undefined,
+            ...inventoryDetailsData(input),
+            itemType: input.inventoryType === undefined ? input.itemType?.trim() || null : input.inventoryType,
+            itemIdentifier: input.itemIdentifier || undefined,
+            category: category ? { connect: category } : undefined,
             quantityOnHand: qty,
             quantityAvailable: qty,
             unitOfMeasure: input.unitOfMeasure,
@@ -101,7 +109,7 @@ export class NonAssetStockService {
         metadata: { stockCode, unitOfMeasure: input.unitOfMeasure },
       });
       const totals = await this.movements.aggregateTotals(item.stockItemId);
-      return enrichNonAssetStockItem(item, totals);
+      return enrichNonAssetStockItem(item, totals, includeFinancials);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError) {
         if (err.code === "P2002") {
@@ -115,25 +123,33 @@ export class NonAssetStockService {
     }
   }
 
-  async getById(stockItemId: bigint) {
+  async getById(stockItemId: bigint, includeFinancials = false) {
     const item = await this.repository.findById(stockItemId);
     if (!item) {
       throw new AppError(ErrorCodes.NOT_FOUND, "Non-asset stock item not found", 404);
     }
     const totals = await this.movements.aggregateTotals(stockItemId);
-    return enrichNonAssetStockItem(item, totals);
+    return enrichNonAssetStockItem(item, totals, includeFinancials);
   }
 
   async list(
     query: PaginationQuery,
-    filters: { search?: string; categoryId?: bigint; unitOfMeasure?: string },
+    filters: { search?: string; categoryId?: bigint; unitOfMeasure?: string; outstandingForEmployeeId?: bigint },
+    includeFinancials = false,
   ) {
-    const result = await this.repository.list(query, filters);
+    const outstanding = filters.outstandingForEmployeeId
+      ? await this.movements.outstandingForEmployee(filters.outstandingForEmployeeId)
+      : undefined;
+    const result = await this.repository.list(query, {
+      ...filters,
+      stockItemIds: outstanding ? [...outstanding.keys()] : undefined,
+    });
     return {
       items: await Promise.all(
-        result.items.map(async (item) =>
-          enrichNonAssetStockItem(item, await this.movements.aggregateTotals(item.stockItemId)),
-        ),
+        result.items.map(async (item) => ({
+          ...enrichNonAssetStockItem(item, await this.movements.aggregateTotals(item.stockItemId), includeFinancials),
+          outstandingForEmployee: outstanding?.get(item.stockItemId)?.toString(),
+        })),
       ),
       total: result.total,
     };
@@ -141,30 +157,43 @@ export class NonAssetStockService {
 
   async updateMetadata(
     stockItemId: bigint,
-    data: { itemName?: string; itemType?: string | null; currentLocation?: string; notes?: string },
+    data: InventoryDetailsInput & {
+      itemName?: string;
+      itemType?: string | null;
+      inventoryType?: "Software" | "Hardware" | null;
+      itemIdentifier?: string | null;
+      currentLocation?: string | null;
+      notes?: string | null;
+    },
     auditContext: { actorUserId?: bigint; requestId?: string },
+    includeFinancials = false,
   ) {
     try {
-      const item = await this.repository.update(stockItemId, {
-        ...(data.itemName ? { itemName: data.itemName.trim() } : {}),
-        ...(data.itemType !== undefined
-          ? { itemType: data.itemType?.trim() || null }
-          : {}),
-        ...(data.currentLocation !== undefined
-          ? { currentLocation: data.currentLocation.trim() || null }
-          : {}),
-        ...(data.notes !== undefined ? { notes: data.notes.trim() || null } : {}),
-      });
-      await this.audit.record({
-        actorUserId: auditContext.actorUserId,
-        action: "non_asset_stock.update_metadata",
-        targetType: "non_asset_stock_item",
-        targetId: String(stockItemId),
-        result: "success",
-        requestId: auditContext.requestId,
+      const item = await this.prisma.$transaction(async (tx) => {
+        const category = data.subcategory ? { connect: await inventorySubcategory(tx, data.subcategory) }
+          : data.subcategory === null ? { disconnect: true } : undefined;
+        const itemType = data.inventoryType === undefined ? data.itemType : data.inventoryType;
+        const updated = await this.repository.update(stockItemId, {
+          ...inventoryDetailsData(data),
+          category,
+          ...(data.itemName ? { itemName: data.itemName.trim() } : {}),
+          itemType: itemType === undefined ? undefined : itemType?.trim() || null,
+          itemIdentifier: data.itemIdentifier === undefined ? undefined : data.itemIdentifier || null,
+          currentLocation: data.currentLocation === undefined ? undefined : data.currentLocation?.trim() || null,
+          notes: data.notes === undefined ? undefined : data.notes?.trim() || null,
+        }, tx);
+        await this.audit.record({
+          actorUserId: auditContext.actorUserId,
+          action: "non_asset_stock.update_metadata",
+          targetType: "non_asset_stock_item",
+          targetId: String(stockItemId),
+          result: "success",
+          requestId: auditContext.requestId,
+        }, tx);
+        return updated;
       });
       const totals = await this.movements.aggregateTotals(stockItemId);
-      return enrichNonAssetStockItem(item, totals);
+      return enrichNonAssetStockItem(item, totals, includeFinancials);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
         throw new AppError(ErrorCodes.NOT_FOUND, "Non-asset stock item not found", 404);

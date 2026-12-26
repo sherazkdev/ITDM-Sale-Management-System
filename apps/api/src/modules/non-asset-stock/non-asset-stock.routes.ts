@@ -45,6 +45,12 @@ export function createNonAssetStockRouter(deps: {
     requirePermission(PermissionKeys.assetsRead),
     deps.nonAssetStockController.listMovements,
   );
+  router.get(
+    "/:id/movements/:movementId",
+    authenticate,
+    requirePermission(PermissionKeys.assetsRead),
+    deps.nonAssetStockController.getMovement,
+  );
   router.post(
     "/:id/movements/issue",
     authenticate,

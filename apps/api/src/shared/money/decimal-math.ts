@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 export type MoneyInput = Prisma.Decimal | string | number;
+const ProductDecimal = Prisma.Decimal.clone({ precision: 40 });
 
 export function toDecimal(value: MoneyInput): Prisma.Decimal {
   if (value instanceof Prisma.Decimal) {
@@ -17,7 +18,7 @@ export function sumDecimals(values: MoneyInput[]): Prisma.Decimal {
 }
 
 export function lineSubtotal(quantity: MoneyInput, unitPrice: MoneyInput): Prisma.Decimal {
-  return toDecimal(quantity).mul(toDecimal(unitPrice));
+  return new ProductDecimal(String(quantity)).mul(String(unitPrice));
 }
 
 export function isPositive(value: MoneyInput): boolean {

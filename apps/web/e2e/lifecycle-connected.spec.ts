@@ -143,7 +143,8 @@ test.describe("Connected business workflows (UI + API)", () => {
     test.skip(!lifecycle.employeeId, "employee missing");
     const catName = `LC-CAT-${lifecycle.ts}`;
     await page.goto("/asset-categories");
-    await page.getByRole("button", { name: /add category/i }).click();
+    await page.getByRole("button", { name: "actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^add new category/i }).click();
     await page.locator("#create-name").fill(catName);
     await page.getByRole("dialog", { name: /new category/i }).getByRole("button", { name: /^create$/i }).click();
     await expect(page.getByText(catName, { exact: true })).toBeVisible({ timeout: 15_000 });

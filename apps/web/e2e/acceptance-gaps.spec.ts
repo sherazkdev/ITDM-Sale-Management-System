@@ -128,7 +128,8 @@ test("department browser create, validation, duplicate, edit, deactivate, refres
   const code = `GAP-${stamp}`;
   const name = `Acceptance department ${stamp}`;
   await page.goto("/departments");
-  await page.getByRole("button", {name: "Add department", exact: true}).click();
+  await page.getByRole("button", { name: "actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^add new department/i }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", {name: "Create", exact: true}).click();
   await expect(dialog).toBeVisible();
@@ -260,7 +261,8 @@ test("employee reader cannot see personal fields or privileged navigation and ca
     expect((await context.request.patch(`/api/v1/employees/${id}`, {headers,data: {fullName: "Unauthorized"}})).status()).toBe(403);
     expect((await context.request.delete(`/api/v1/employees/${id}`, {headers})).status()).toBe(403);
     const restricted = await context.newPage(); await restricted.goto("/employees");
-    await expect(restricted.getByRole("link", {name: /add employee/i})).toHaveCount(0);
+    await expect(restricted.getByRole("heading", { name: "Employees", exact: true })).toBeVisible();
+    await expect(restricted.getByRole("button", { name: "actions", exact: true })).toHaveCount(0);
     await expect(restricted.locator('a[href="/admin"]')).toHaveCount(0);
     expect((await db.employee.findUniqueOrThrow({where: {employeeId: BigInt(id)}})).fullName).toBe("Gap privacy fixture");
   } finally {await context.close();}

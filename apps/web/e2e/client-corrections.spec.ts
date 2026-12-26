@@ -66,6 +66,8 @@ for (const type of ["PO", "LVO"] as const) {
     await page.locator("#poNumber").fill(number);
     await pickSearchableSelect(page, "Vendor", vendor, vendor);
     await page.locator("#poDate").fill("2026-12-04");
+    await page.locator("#expenseType").selectOption("OPEX");
+    await page.locator("#plant").selectOption("P001");
     await page.locator("#currency").fill("PKR");
     for (const [description, price] of [["USB service fixture", "150000"], ["Delivery fixture", "50000"]]) {
       await page.getByRole("button", {name: /add line/i}).first().click();

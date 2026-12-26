@@ -1,11 +1,18 @@
 import { apiGet, apiGetPage, apiPatch, apiPost } from "./client";
 import { toQueryString } from "./query-string";
+import type { RegisterNonAssetStockInput, UpdateNonAssetStockMetadataInput } from "@/lib/validators/non-asset-stock";
+import { inventoryEditBody } from "./inventory-details";
 
 export type NonAssetStockItem = {
   stockItemId: string;
   stockCode: string;
   itemName: string;
   itemType: string | null;
+  make?: string | null;
+  model?: string | null;
+  itemIdentifier?: string | null;
+  purchaseDate?: string | null;
+  purchaseCost?: string | null;
   /** Legacy — null when entered without Category (Phase 02). */
   categoryId: string | null;
   quantityOnHand: number | string;
@@ -16,6 +23,7 @@ export type NonAssetStockItem = {
   quantityReplenished?: number;
   quantityWrittenOff?: number;
   quantityIssuedOutstanding?: number;
+  outstandingForEmployee?: string;
   quantityAvailableNote?: string | null;
   unitOfMeasure: string;
   stockReceivedDate: string;
@@ -23,13 +31,14 @@ export type NonAssetStockItem = {
   currentLocation: string | null;
   notes: string | null;
   category?: { categoryId: string; categoryName: string };
-  purchaseOrder?: { purchaseOrderId: string; poNumber: string; poDate: string } | null;
+  purchaseOrder?: { purchaseOrderId: string; poNumber: string; poDate: string; orderType?: string | null } | null;
 };
 
 export async function fetchNonAssetStockItems(params?: {
   page?: number;
   pageSize?: number;
   search?: string;
+  outstandingForEmployeeId?: string;
   categoryId?: string;
   unitOfMeasure?: string;
   sortBy?: string;
@@ -40,6 +49,7 @@ export async function fetchNonAssetStockItems(params?: {
       page: params?.page ?? 1,
       pageSize: params?.pageSize ?? 20,
       search: params?.search,
+      outstandingForEmployeeId: params?.outstandingForEmployeeId,
       categoryId: params?.categoryId,
       unitOfMeasure: params?.unitOfMeasure,
       sortBy: params?.sortBy,
@@ -63,7 +73,7 @@ export async function registerNonAssetStockItem(input: {
   stockReceivedDate?: string;
   currentLocation?: string;
   notes?: string;
-}) {
+} & Pick<RegisterNonAssetStockInput, "inventoryType" | "subcategory" | "make" | "model" | "itemIdentifier" | "purchaseDate" | "purchaseCost">) {
   const body: Record<string, unknown> = {
     stockCode: input.stockCode.trim(),
     itemName: input.itemName.trim(),
@@ -72,6 +82,13 @@ export async function registerNonAssetStockItem(input: {
   };
   if (input.categoryId?.trim()) body.categoryId = input.categoryId.trim();
   if (input.itemType?.trim()) body.itemType = input.itemType.trim();
+  if (input.inventoryType) body.inventoryType = input.inventoryType;
+  if (input.subcategory) body.subcategory = input.subcategory;
+  if (input.make) body.make = input.make;
+  if (input.model) body.model = input.model;
+  if (input.itemIdentifier?.trim()) body.itemIdentifier = input.itemIdentifier.trim();
+  if (input.purchaseDate) body.purchaseDate = input.purchaseDate;
+  if (input.purchaseCost !== undefined && input.purchaseCost !== "") body.purchaseCost = input.purchaseCost;
   if (input.purchaseOrderId?.trim()) body.purchaseOrderId = input.purchaseOrderId.trim();
   if (input.stockReceivedDate?.trim()) body.stockReceivedDate = input.stockReceivedDate.trim();
   if (input.currentLocation?.trim()) body.currentLocation = input.currentLocation.trim();
@@ -81,9 +98,9 @@ export async function registerNonAssetStockItem(input: {
 
 export async function updateNonAssetStockItem(
   id: string,
-  input: { itemName?: string; itemType?: string | null; currentLocation?: string; notes?: string },
+  input: UpdateNonAssetStockMetadataInput & { itemType?: string | null },
 ) {
-  return apiPatch<NonAssetStockItem>(`/non-asset-stock-items/${id}`, input);
+  return apiPatch<NonAssetStockItem>(`/non-asset-stock-items/${id}`, inventoryEditBody(input));
 }
 
 export type NonAssetStockMovement = {
@@ -96,9 +113,18 @@ export type NonAssetStockMovement = {
   employeeId: string | null;
   department: string | null;
   referenceReason: string | null;
+  location?: string | null;
+  conditionNotes?: string | null;
   idempotencyKey: string | null;
   createdAt: string;
-  employee?: { employeeId: string; employeeNumber: string; fullName: string; department: string | null };
+  employee?: {
+    employeeId: string;
+    employeeNumber: string;
+    fullName: string;
+    department: string | null;
+    designation?: string | null;
+  } | null;
+  performedByUser?: { userId: string; displayName: string } | null;
 };
 
 type MovementPayload = {
@@ -106,12 +132,20 @@ type MovementPayload = {
   employeeId?: string;
   department?: string;
   referenceReason?: string;
+  location?: string;
+  conditionNotes?: string;
   idempotencyKey?: string;
 };
 
 export async function fetchNonAssetStockMovements(stockItemId: string, page = 1, pageSize = 50) {
   return apiGetPage<NonAssetStockMovement>(
     `/non-asset-stock-items/${stockItemId}/movements${toQueryString({ page, pageSize })}`,
+  );
+}
+
+export function fetchNonAssetStockMovement(stockItemId: string, movementId: string) {
+  return apiGet<{ movement: NonAssetStockMovement; item: NonAssetStockItem }>(
+    `/non-asset-stock-items/${stockItemId}/movements/${movementId}`,
   );
 }
 

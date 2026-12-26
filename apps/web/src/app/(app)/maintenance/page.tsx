@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, Plus, Wrench } from "lucide-react";
+import { CalendarClock, Wrench } from "lucide-react";
 
+import { ManagementActions } from "@/components/common/ManagementActions";
+import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { Pagination } from "@/components/common/Pagination";
@@ -71,6 +73,9 @@ export default function MaintenancePage() {
   });
 
   const rows = data?.data ?? [];
+  const canManage = hasPermission(PermissionKeys.maintenanceManage);
+  const selection = useManagementSelection(rows.map((row) => row.maintenanceId));
+  const selected = rows.find((row) => selection.ids.has(row.maintenanceId));
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
 
@@ -122,6 +127,7 @@ export default function MaintenancePage() {
       <PageHeader
         title="Maintenance"
         description="Asset, contract, and vendor maintenance records."
+        actionsAlignment="end"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {hasPermission(PermissionKeys.reportsRead) ? (
@@ -139,13 +145,11 @@ export default function MaintenancePage() {
                 Quarterly schedules
               </Link>
             </Button>
-            {hasPermission(PermissionKeys.maintenanceManage) ? (
-              <Button asChild size="md">
-                <Link href="/maintenance/new">
-                  <Plus className="h-4 w-4" />
-                  New request
-                </Link>
-              </Button>
+            {canManage ? (
+              <ManagementActions entity="maintenance request" create="/maintenance/new"
+              selectedCount={selection.ids.size}
+              edit={selected && selected.status !== "COMPLETED" && selected.status !== "CANCELLED" ? `/maintenance/${selected.maintenanceId}?edit=1` : undefined}
+              editUnavailable={selected ? "This maintenance record is closed." : undefined} />
             ) : null}
           </div>
         }
@@ -189,6 +193,7 @@ export default function MaintenancePage() {
           onServerSortChange={list.onServerSortChange}
           data={rows}
           columns={columns}
+          selection={canManage ? selection : undefined}
           getRowId={(r) => r.maintenanceId}
           loading={isLoading}
           caption="Maintenance records"

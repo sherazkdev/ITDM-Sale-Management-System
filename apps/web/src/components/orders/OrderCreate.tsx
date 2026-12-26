@@ -36,12 +36,12 @@ import {
 import { ApiClientError } from "@/lib/api/client";
 import { PO_AUTO_APPROVAL_MESSAGE, ORDER_TYPE_RULE_NOTE } from "@/lib/domain/purchase-order-ui";
 import {
-  centsToAmount,
-  lineTotalCents,
+  exactLineTotalCents,
+  formatOrderCents,
   orderTypeDisplay,
-  previewOrderClassification,
+  previewExactOrderTotals,
 } from "@/lib/domain/po-classification";
-import { formatCurrency } from "@/lib/utils";
+import { OrderFormDetails } from "./OrderFormDetails";
 
 const LINE_TYPES = [
   { value: "goods", label: "Goods" },
@@ -82,6 +82,8 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
     handleSubmit,
     control,
     watch,
+    setError,
+    setValue,
     formState: { errors, isDirty, touchedFields, isSubmitted },
   } = useForm<CreatePurchaseOrderInput>({
     resolver: zodResolver(createPurchaseOrderSchema),
@@ -119,7 +121,7 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
   const currency = (preview.currency || "USD").toUpperCase();
   const isUsd = currency === "USD";
   const lines = preview.lines ?? [];
-  const classification = previewOrderClassification({
+  const classification = previewExactOrderTotals({
     lines,
     currency,
     fxRateToUsd: preview.fxRateToUsd,
@@ -201,11 +203,11 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
                 {preview.poDate || "PO date"} · {currency}
               </p>
               <p className="mt-2 text-sm font-semibold tabular" data-testid="po-new-total">
-                Total {formatCurrency(centsToAmount(classification.totalCents), currency)}
+                Total {formatOrderCents(classification.totalCents, currency)}
               </p>
               {classification.usdCents !== null && !isUsd ? (
                 <p className="text-xs text-muted-foreground tabular">
-                  ≈ {formatCurrency(centsToAmount(classification.usdCents), "USD")} at the manual rate
+                  ≈ {formatOrderCents(classification.usdCents, "USD")} at the manual rate
                 </p>
               ) : null}
               <p className="mt-1 text-sm" data-testid="po-new-order-type">
@@ -223,7 +225,11 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
         }
       >
         <form
-          onSubmit={handleSubmit((values) => mutation.mutate({ ...values, orderType }))}
+          onSubmit={handleSubmit((values) => {
+            if (!values.expenseType) setError("expenseType", { message: "Select OPEX or CAPEX" });
+            if (!values.plant) setError("plant", { message: "Select a plant" });
+            if (values.expenseType && values.plant) mutation.mutate({ ...values, orderType });
+          })}
           className="flex flex-col gap-6"
           noValidate
         >
@@ -253,7 +259,7 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
 
               <FormField
                 className="md:col-span-2"
-                label="Vendor"
+                label="Contractor/Supplier"
                 htmlFor="vendorId"
                 required
                 description="Supplier the order is issued to."
@@ -299,7 +305,7 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
               </FormField>
 
               <FormField
-                label={orderType === "LVO" ? "LVO date" : "PO date"}
+                label="Order Date"
                 htmlFor="poDate"
                 required
                 description="Document date printed on the order."
@@ -312,6 +318,13 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
                   {...register("poDate")}
                 />
               </FormField>
+              <OrderFormDetails
+                register={register}
+                requisitionerId={preview.requisitionerId ?? ""}
+                onRequisitionerChange={(id) => setValue("requisitionerId", id || null, { shouldDirty: true })}
+                canSearchEmployees={hasPermission(PermissionKeys.employeesRead)}
+                errors={errors}
+              />
               <FormField
                 label="Currency"
                 htmlFor="currency"
@@ -393,7 +406,7 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
               ) : null}
               {fields.map((field, index) => {
                 const l = lines[index];
-                const subtotal = l ? lineTotalCents(l.quantity, l.unitPrice) : 0;
+                const subtotal = l ? exactLineTotalCents(l.quantity, l.unitPrice) : 0n;
                 return (
                   <div
                     key={field.id}
@@ -411,7 +424,7 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
                     </div>
                     <div className="md:col-span-2">
                       <label className="text-xs font-medium text-muted-foreground" htmlFor={`line-${index}-type`}>
-                        Type
+                        Material/Service
                       </label>
                       <NativeSelect id={`line-${index}-type`} {...register(`lines.${index}.lineType`)}>
                         {LINE_TYPES.map((t) => (
@@ -423,13 +436,13 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
                     </div>
                     <div className="md:col-span-1">
                       <label className="text-xs font-medium text-muted-foreground" htmlFor={`line-${index}-uom`}>
-                        Unit
+                        UoM
                       </label>
                       <Input id={`line-${index}-uom`} placeholder="EA" {...register(`lines.${index}.unitOfMeasure`)} />
                     </div>
                     <div className="md:col-span-1">
                       <label className="text-xs font-medium text-muted-foreground" htmlFor={`line-${index}-qty`}>
-                        Qty
+                        Quantity
                       </label>
                       <Input id={`line-${index}-qty`} inputMode="decimal" {...register(`lines.${index}.quantity`)} />
                       {lineError(index, "quantity") ? (
@@ -448,7 +461,7 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
                     <div className="flex items-end justify-between gap-2 md:col-span-2">
                       <div className="text-sm tabular">
                         <span className="block text-xs text-muted-foreground">Line total</span>
-                        {formatCurrency(centsToAmount(subtotal), currency)}
+                        {formatOrderCents(subtotal, currency)}
                       </div>
                       <Button
                         type="button"
@@ -469,7 +482,7 @@ export default function OrderCreate({ orderType = "PO" }: { orderType?: "PO" | "
                     {orderTypeDisplay(orderType)}
                   </span>
                   <span className="font-semibold tabular">
-                    Order total {formatCurrency(centsToAmount(classification.totalCents), currency)}
+                    Order total {formatOrderCents(classification.totalCents, currency)}
                   </span>
                 </div>
               ) : null}

@@ -1,17 +1,17 @@
 ﻿"use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Handshake, Plus } from "lucide-react";
+import { Handshake } from "lucide-react";
 
+import { ManagementActions } from "@/components/common/ManagementActions";
+import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { Pagination } from "@/components/common/Pagination";
 import { EmptyState } from "@/components/common/EmptyState";
 import { FilterSelect } from "@/components/common/FilterSelect";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { fetchContracts, type Contract } from "@/lib/api/contracts";
 import { fetchVendors } from "@/lib/api/vendors";
@@ -20,7 +20,8 @@ import { PermissionKeys } from "@/lib/permissions";
 import { ReportListExportMenu } from "@/components/data-management/ReportListExportMenu";
 import { contractListCell } from "@/lib/list-entity-cells";
 import { ListLoadBoundary } from "@/components/common/ListLoadBoundary";
-import { formatCurrency, formatDateOnly } from "@/lib/utils";
+import { formatDateOnly } from "@/lib/utils";
+import { formatContractValue } from "@/lib/domain/contract-ui";
 
 function expiringBeforeDate(days: number): string {
   const d = new Date();
@@ -74,6 +75,9 @@ export default function ContractsPage() {
   });
 
   const rows = data?.data ?? [];
+  const canManage = hasPermission(PermissionKeys.contractsManage);
+  const selection = useManagementSelection(rows.map((row) => row.contractId));
+  const selected = rows.find((row) => selection.ids.has(row.contractId));
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -101,10 +105,15 @@ export default function ContractsPage() {
       hideOnMobile: true,
       cell: (c) =>
         c.contractValue != null ? (
-          formatCurrency(Number(c.contractValue))
+          formatContractValue(c.contractValue, c.currency)
         ) : (
           <span className="text-muted-foreground">—</span>
         ),
+    },
+    {
+      key: "remainingDays",
+      header: "Remaining time",
+      cell: (c) => c.expired ? "Expired" : `${c.remainingDays} days`,
     },
   ];
 
@@ -113,18 +122,16 @@ export default function ContractsPage() {
       <PageHeader
         title="Contracts"
         description="Vendor and service contracts."
+        actionsAlignment="end"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {hasPermission(PermissionKeys.reportsRead) ? (
               <ReportListExportMenu listKey="contracts" />
             ) : null}
-            {hasPermission(PermissionKeys.contractsManage) ? (
-              <Button asChild size="md">
-                <Link href="/contracts/new">
-                  <Plus className="h-4 w-4" />
-                  Add contract
-                </Link>
-              </Button>
+            {canManage ? (
+              <ManagementActions entity="contract" create="/contracts/new"
+              selectedCount={selection.ids.size}
+              edit={selected ? `/contracts/${selected.contractId}?edit=1` : undefined} />
             ) : null}
           </div>
         }
@@ -162,6 +169,7 @@ export default function ContractsPage() {
           sortMode="off"
           data={rows}
           columns={columns}
+          selection={canManage ? selection : undefined}
           getRowId={(c) => c.contractId}
           loading={isLoading}
           onRowClick={(c) => router.push(`/contracts/${c.contractId}`)}

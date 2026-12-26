@@ -8,6 +8,7 @@ import { toDecimal } from "../money/decimal-math.js";
  * MANUALLY recorded FX rate. No live FX and no assumed USD/PKR rate.
  */
 export const LVO_THRESHOLD_USD = new Prisma.Decimal(2000);
+const FxDecimal = Prisma.Decimal.clone({ precision: 40 });
 
 export const OrderType = {
   lowValue: "LVO",
@@ -45,7 +46,7 @@ export function classifyOrder(input: {
     if (rate.lessThanOrEqualTo(0)) {
       return { orderType: null, usdEquivalentAmount: null, basis: "FX_REQUIRED" };
     }
-    usd = total.mul(rate);
+    usd = new FxDecimal(total.toString()).mul(rate.toString());
     basis = "MANUAL_FX";
   }
   const rounded = usd.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);

@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft, Pencil } from "lucide-react";
 
+import { useRecordEditDialog } from "@/lib/hooks/use-record-edit-dialog";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
 import {
@@ -43,6 +43,8 @@ import { fetchVendors } from "@/lib/api/vendors";
 import { updateContractSchema, type UpdateContractInput } from "@/lib/validators/contract";
 import { ApiClientError } from "@/lib/api/client";
 import { formatCurrency, formatDateOnly } from "@/lib/utils";
+import { formatContractValue } from "@/lib/domain/contract-ui";
+import { ContractAssignmentFields, ContractDepartment, ContractEndUser } from "@/components/forms/ContractAssignments";
 import { poStatusToPill } from "@/lib/domain/purchase-order-ui";
 
 export default function ContractDetailPage() {
@@ -54,7 +56,6 @@ export default function ContractDetailPage() {
   const canManage = hasPermission(PermissionKeys.contractsManage);
   const canSeeFinancials = hasPermission(PermissionKeys.invoicesRead);
 
-  const [editOpen, setEditOpen] = useState(false);
 
   const { data: contract, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["contract", id],
@@ -62,6 +63,7 @@ export default function ContractDetailPage() {
     enabled: !!id,
   });
 
+  const [editOpen, setEditOpen] = useRecordEditDialog(canManage && !!contract);
   const { data: relatedPos, isLoading: posLoading } = useQuery({
     queryKey: ["contract", id, "purchase-orders"],
     queryFn: () => fetchContractPurchaseOrders(id),
@@ -92,17 +94,21 @@ export default function ContractDetailPage() {
           vendorId: contract.vendorId,
           startDate: contract.startDate.slice(0, 10),
           expiryDate: contract.expiryDate.slice(0, 10),
-          contractValue:
-            contract.contractValue != null ? Number(contract.contractValue) : undefined,
+          contractValue: contract.contractValue ?? "",
+          plant: contract.plant ?? "", budgetHead: contract.budgetHead ?? "",
+          accountAssignmentCategory: contract.accountAssignmentCategory ?? "",
+          departmentId: contract.departmentId ?? "", endUserId: contract.endUserId ?? "",
           renewalStatus: contract.renewalStatus ?? "",
           currency: contract.currency ?? "",
         }
       : undefined,
   });
 
+  const { dirtyFields: contractDirtyFields } = editForm.formState;
   const updateMutation = useMutation({
     mutationFn: (input: UpdateContractInput) => updateContract(id, input),
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["contract", id], updated);
       toast.success("Contract updated");
       void queryClient.invalidateQueries({ queryKey: ["contract", id] });
       void queryClient.invalidateQueries({ queryKey: ["contracts"] });
@@ -178,7 +184,7 @@ export default function ContractDetailPage() {
               </Link>
             </Button>
             {canManage ? (
-              <Button variant="outline" size="md" onClick={() => setEditOpen(true)}>
+              <Button variant="outline" size="md" onClick={() => { editForm.reset(); setEditOpen(true); }}>
                 <Pencil className="h-4 w-4" />
                 Edit
               </Button>
@@ -196,12 +202,7 @@ export default function ContractDetailPage() {
             </p>
           </div>
           <p className="text-sm font-medium tabular">
-            {contract.contractValue != null
-              ? formatCurrency(Number(contract.contractValue), contract.currency ?? "USD")
-              : "—"}
-            {contract.contractValue != null && !contract.currency ? (
-              <span className="ml-1 text-xs text-muted-foreground">(currency not set)</span>
-            ) : null}
+            {formatContractValue(contract.contractValue, contract.currency)}
           </p>
         </div>
       </RecordOverviewCard>
@@ -210,8 +211,10 @@ export default function ContractDetailPage() {
         aside={
           <SectionCard title="Term">
             <dl className="flex flex-col gap-3">
-              <DetailField label="Start date" value={formatDateOnly(contract.startDate)} />
-              <DetailField label="Expiry date" value={formatDateOnly(contract.expiryDate)} />
+              <DetailField label="Contract Date" value={formatDateOnly(contract.startDate)} />
+              <DetailField label="Contract Duration" value={`${contract.durationDays} days`} />
+              <DetailField label="Remaining Time" value={contract.expired ? "Expired (0 days)" : `${contract.remainingDays} days`} />
+              <DetailField label="Contract Expiry Date" value={formatDateOnly(contract.expiryDate)} />
               <DetailField label="Renewal status" value={contract.renewalStatus ?? "—"} />
             </dl>
           </SectionCard>
@@ -220,6 +223,11 @@ export default function ContractDetailPage() {
         <SectionCard title="Contract details">
           <dl className="grid gap-4 sm:grid-cols-2">
             <DetailField label="Vendor" value={contract.vendor?.vendorName ?? contract.vendorId} />
+            <DetailField label="Plant" value={contract.plant ?? "—"} />
+            <DetailField label="Budget Head" value={contract.budgetHead ?? "—"} />
+            <DetailField label="Contract Account Assignment Category" value={contract.accountAssignmentCategory ?? "—"} />
+            <DetailField label="Department Name" value={contract.department?.departmentName ?? "—"} />
+            <DetailField label="End User Name" value={contract.endUser?.fullName ?? "—"} />
             <DetailField
               label="Document path"
               value={contract.documentPath?.trim() ? contract.documentPath : "—"}
@@ -237,7 +245,7 @@ export default function ContractDetailPage() {
                 label="Contract value"
                 value={
                   financials.contractTotal !== null && financials.contractCurrency
-                    ? formatCurrency(Number(financials.contractTotal), financials.contractCurrency)
+                    ? formatContractValue(financials.contractTotal, financials.contractCurrency)
                     : "—"
                 }
               />
@@ -245,16 +253,16 @@ export default function ContractDetailPage() {
                 label="Posted invoices"
                 value={
                   financials.postedInvoiced !== null && financials.contractCurrency
-                    ? formatCurrency(Number(financials.postedInvoiced), financials.contractCurrency)
+                    ? formatContractValue(financials.postedInvoiced, financials.contractCurrency)
                     : "—"
                 }
               />
               <DetailField
-                label="Remaining (uninvoiced)"
+                label="Remaining Value"
                 value={
-                  financials.remainingUninvoiced !== null && financials.contractCurrency ? (
+                  financials.mixedCurrency ? "Unavailable — mixed currencies" : financials.remainingValue !== null && financials.contractCurrency ? (
                     <span className={financials.overInvoiced ? "font-semibold text-destructive" : undefined}>
-                      {formatCurrency(Number(financials.remainingUninvoiced), financials.contractCurrency)}
+                      {formatContractValue(financials.remainingValue, financials.contractCurrency)}
                       {financials.overInvoiced ? " — over-invoiced" : ""}
                     </span>
                   ) : (
@@ -263,18 +271,19 @@ export default function ContractDetailPage() {
                 }
               />
               <DetailField
-                label="Paid"
+                label="Total Paid Value"
                 value={
-                  financials.paid !== null && financials.contractCurrency
-                    ? formatCurrency(Number(financials.paid), financials.contractCurrency)
-                    : "—"
+                  financials.mixedCurrency || !financials.contractCurrency
+                    ? financials.byCurrency.filter((bucket) => bucket.postedInvoiceCount > 0)
+                      .map((bucket) => formatContractValue(bucket.paid, bucket.currency)).join(" / ") || "—"
+                    : formatContractValue(financials.paid, financials.contractCurrency)
                 }
               />
               <DetailField
                 label="Outstanding (posted − paid)"
                 value={
                   financials.outstanding !== null && financials.contractCurrency
-                    ? formatCurrency(Number(financials.outstanding), financials.contractCurrency)
+                    ? formatContractValue(financials.outstanding, financials.contractCurrency)
                     : "—"
                 }
               />
@@ -282,7 +291,7 @@ export default function ContractDetailPage() {
                 label="Draft invoices (not counted)"
                 value={
                   financials.draftInvoiced !== null && financials.contractCurrency
-                    ? formatCurrency(Number(financials.draftInvoiced), financials.contractCurrency)
+                    ? formatContractValue(financials.draftInvoiced, financials.contractCurrency)
                     : "—"
                 }
               />
@@ -293,8 +302,8 @@ export default function ContractDetailPage() {
                   .filter((b) => financials.otherCurrencies.includes(b.currency))
                   .map((b) => (
                     <li key={b.currency}>
-                      {b.currency}: posted {formatCurrency(Number(b.postedInvoiced), b.currency)}, paid{" "}
-                      {formatCurrency(Number(b.paid), b.currency)}
+                      {b.currency}: posted {formatContractValue(b.postedInvoiced, b.currency)}, paid{" "}
+                      {formatContractValue(b.paid, b.currency)}
                     </li>
                   ))}
               </ul>
@@ -324,12 +333,25 @@ export default function ContractDetailPage() {
       </DetailRecordLayout>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit contract</DialogTitle>
           </DialogHeader>
           <form
-            onSubmit={editForm.handleSubmit((values) => updateMutation.mutate(values))}
+            onSubmit={editForm.handleSubmit((values) => {
+              if (updateMutation.isPending) return;
+              const changingCurrency = !!values.currency && values.currency.toUpperCase() !== (contract.currency ?? "");
+              if (changingCurrency && !values.contractValue) {
+                editForm.setError("contractValue", { message: "Enter the contract value in the new currency" });
+                return;
+              }
+              const changes = Object.fromEntries(
+                Object.keys(contractDirtyFields).map((key) => [key, values[key as keyof UpdateContractInput]]),
+              ) as UpdateContractInput;
+              if (changingCurrency) changes.contractValue = values.contractValue;
+              if (Object.keys(changes).length) updateMutation.mutate(changes);
+              else setEditOpen(false);
+            })}
             className="flex flex-col gap-4"
             noValidate
           >
@@ -351,25 +373,37 @@ export default function ContractDetailPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-start">Start date</Label>
+                <Label htmlFor="edit-start">Contract Date</Label>
                 <Input id="edit-start" type="date" {...editForm.register("startDate")} />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-expiry">Expiry date</Label>
+                <Label htmlFor="edit-expiry">Contract Expiry Date</Label>
                 <Input id="edit-expiry" type="date" {...editForm.register("expiryDate")} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-value">Contract value</Label>
-                <Input id="edit-value" type="number" min={0} step="0.01" {...editForm.register("contractValue")} />
+                <Input id="edit-value" inputMode="decimal" {...editForm.register("contractValue")} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-currency">Currency</Label>
-                <Input id="edit-currency" maxLength={3} className="uppercase" placeholder="USD" {...editForm.register("currency")} />
+                <Input id="edit-currency" maxLength={3} className="uppercase" {...editForm.register("currency", {
+                  onChange: (event) => {
+                    const currency = String(event.target.value).trim().toUpperCase();
+                    editForm.setValue("contractValue", currency === (contract.currency ?? "") ? contract.contractValue ?? "" : "",
+                      { shouldDirty: true });
+                  },
+                })} />
+                <p className="text-xs text-muted-foreground">Changing currency requires entering the contract value in the new currency.</p>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-renewal">Renewal status</Label>
                 <Input id="edit-renewal" {...editForm.register("renewalStatus")} />
               </div>
+              <ContractAssignmentFields prefix="edit-" register={editForm.register} errors={editForm.formState.errors} />
+              <Controller control={editForm.control} name="departmentId"
+                render={({ field }) => <ContractDepartment {...field} saved={contract.department} />} />
+              <Controller control={editForm.control} name="endUserId"
+                render={({ field }) => <ContractEndUser {...field} saved={contract.endUser} />} />
             </div>
             {Object.entries(editForm.formState.errors).map(([field, error]) => (
               <p key={field} role="alert" className="text-sm text-destructive">{field}: {error?.message}</p>

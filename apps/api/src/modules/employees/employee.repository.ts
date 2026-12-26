@@ -23,8 +23,8 @@ export class EmployeeRepository {
     return this.prisma.employee.findUnique({ where: { cnicNumber } });
   }
 
-  update(employeeId: bigint, data: Prisma.EmployeeUpdateInput) {
-    return this.prisma.employee.update({ where: { employeeId }, data });
+  update(employeeId: bigint, data: Prisma.EmployeeUncheckedUpdateInput, client: Prisma.TransactionClient) {
+    return client.employee.update({ where: { employeeId }, data });
   }
 
   deactivate(employeeId: bigint) {

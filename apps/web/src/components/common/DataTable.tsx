@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { DataTableColumnMenu } from "@/components/common/DataTableColumnMenu";
 import { useDataTableColumnPrefs } from "@/lib/hooks/use-data-table-column-prefs";
+import type { ManagementSelection } from "@/lib/hooks/use-management-selection";
 
 export type Column<T> = {
   key: string;
@@ -65,6 +66,7 @@ type DataTableProps<T> = {
   /** Enables column visibility/order preferences (localStorage). */
   tableId?: string;
   columnMenuTrailing?: ReactNode;
+  selection?: ManagementSelection;
 };
 
 function nextClientSort(
@@ -104,6 +106,7 @@ export function DataTable<T>({
   caption,
   tableId,
   columnMenuTrailing,
+  selection,
 }: DataTableProps<T>) {
   const columnKeys = columns.map((c) => c.key);
   const columnPrefs = useDataTableColumnPrefs(tableId, columnKeys);
@@ -196,7 +199,11 @@ export function DataTable<T>({
     }
   };
 
-  const colSpan = displayColumns.length + (rowActions ? 1 : 0);
+  const rowIds = selection ? sortedData.map(getRowId) : [];
+  const selectedOnPage = selection ? rowIds.filter((id) => selection.ids.has(id)).length : 0;
+  const allSelected = selectedOnPage > 0 && selectedOnPage === rowIds.length;
+  const colSpan = displayColumns.length + (rowActions ? 1 : 0) + (selection ? 1 : 0);
+  const checkboxClass = "size-4 cursor-pointer rounded border-border accent-primary focus-visible:ring-2 focus-visible:ring-ring";
 
   return (
     <div
@@ -225,11 +232,21 @@ export function DataTable<T>({
           className="enterprise-table w-full min-w-[640px] text-sm border-collapse"
           role="grid"
           aria-rowcount={loading ? skeletonRows : sortedData.length}
+          aria-multiselectable={selection ? true : undefined}
           onKeyDown={onKeyDown}
         >
           {caption ? <caption className="sr-only">{caption}</caption> : null}
           <thead className="bg-muted/50 border-b border-border sticky top-0 z-10 backdrop-blur supports-[backdrop-filter]:bg-muted/80">
             <tr className="text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {selection ? (
+                <th scope="col" className="w-10 px-3">
+                  <input type="checkbox" className={checkboxClass} aria-label="Select all visible records"
+                    checked={allSelected} disabled={loading || !rowIds.length}
+                    ref={(input) => { if (input) input.indeterminate = selectedOnPage > 0 && !allSelected; }}
+                    onKeyDown={(event) => event.stopPropagation()}
+                    onChange={(event) => selection.setChecked(rowIds, event.target.checked)} />
+                </th>
+              ) : null}
               {displayColumns.map((col) => {
                 const dir = getSortState(col);
                 const sortable = sortMode !== "off" && col.sortable;
@@ -283,6 +300,7 @@ export function DataTable<T>({
             {loading ? (
               Array.from({ length: skeletonRows }).map((_, i) => (
                 <tr key={i} className="border-t border-border">
+                  {selection ? <td className="px-3"><Skeleton className="size-4" /></td> : null}
                   {displayColumns.map((col) => (
                     <td
                       key={col.key}
@@ -311,6 +329,7 @@ export function DataTable<T>({
                 return (
                   <tr
                     key={id}
+                    aria-selected={selection?.ids.has(id)}
                     tabIndex={focused ? 0 : -1}
                     data-row-index={rowIndex}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
@@ -321,6 +340,13 @@ export function DataTable<T>({
                       focused && "bg-muted/40 outline-none ring-1 ring-inset ring-ring/30",
                     )}
                   >
+                    {selection ? (
+                      <td className="px-3" onClick={(event) => event.stopPropagation()}>
+                        <input type="checkbox" className={checkboxClass} aria-label={`Select record ${id}`}
+                          checked={selection.ids.has(id)} onKeyDown={(event) => event.stopPropagation()}
+                          onChange={(event) => selection.setChecked([id], event.target.checked)} />
+                      </td>
+                    ) : null}
                     {displayColumns.map((col) => {
                       // eslint-disable-next-line @typescript-eslint/no-explicit-any
                       const value = col.cell ? col.cell(row) : (row as any)[col.key];

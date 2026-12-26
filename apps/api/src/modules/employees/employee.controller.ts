@@ -23,10 +23,11 @@ import type { EmployeeImportService } from "./employee-import.service.js";
 
 type CreateEmployeeBody = z.infer<typeof createEmployeeSchema>;
 type UpdateEmployeeBody = z.infer<typeof updateEmployeeSchema>;
-type EmployeeResponse = Omit<Employee, "cnicNumber" | "personalPhone" | "personalEmail"> &
-  Partial<Pick<Employee, "cnicNumber" | "personalPhone" | "personalEmail">>;
-
-const PERSONAL_FIELD_KEYS = ["cnicNumber", "personalPhone", "personalEmail"] as const;
+const PERSONAL_FIELD_KEYS = [
+  "cnicNumber", "personalPhone", "personalEmail", "dateOfBirth", "gender", "address",
+] as const;
+type PersonalField = (typeof PERSONAL_FIELD_KEYS)[number];
+type EmployeeResponse = Omit<Employee, PersonalField> & Partial<Pick<Employee, PersonalField>>;
 
 function parseEmployeeId(raw: string): bigint {
   if (!/^[1-9]\d*$/.test(raw)) {
@@ -52,6 +53,7 @@ function presentEmployee(employee: Employee, includePersonalFields: boolean): Em
     department: employee.department,
     departmentId: employee.departmentId,
     designation: employee.designation,
+    positionPackage: employee.positionPackage,
     officialPhone: employee.officialPhone,
     officialEmail: employee.officialEmail,
     joiningDate: employee.joiningDate,
@@ -65,6 +67,9 @@ function presentEmployee(employee: Employee, includePersonalFields: boolean): Em
         cnicNumber: employee.cnicNumber,
         personalPhone: employee.personalPhone,
         personalEmail: employee.personalEmail,
+        dateOfBirth: employee.dateOfBirth,
+        gender: employee.gender,
+        address: employee.address,
       }
     : safe;
 }
@@ -172,7 +177,10 @@ export class EmployeeController {
       });
       throw new AppError(ErrorCodes.FORBIDDEN, "Personal employee fields require permission", 403);
     }
-    const employee = await this.service.update(employeeId, req.body as UpdateEmployeeBody);
+    const employee = await this.service.update(employeeId, req.body as UpdateEmployeeBody, {
+      actorUserId: req.principal?.userId,
+      requestId: getRequestId(req),
+    });
     sendSuccess(
       res,
       toPublicJson(presentEmployee(employee, canReadPersonalFields(req))),

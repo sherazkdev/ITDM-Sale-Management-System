@@ -80,6 +80,8 @@ export function summarizeContractFinancials(input: {
   const remainingUninvoiced =
     contractValue !== null && contractCurrency ? contractValue.sub(postedInContractCurrency) : null;
   const otherCurrencies = byCurrency.filter((b) => b.currency !== contractCurrency).map((b) => b.currency);
+  const mixedCurrency = contractCurrency !== null &&
+    byCurrency.some((bucket) => bucket.currency !== contractCurrency && bucket.postedInvoiceCount > 0);
 
   return {
     contractCurrency,
@@ -91,6 +93,8 @@ export function summarizeContractFinancials(input: {
       : null,
     draftInvoiced: contractCurrency ? (inContract?.draft ?? toDecimal(0)).toFixed(2) : null,
     remainingUninvoiced: remainingUninvoiced?.toFixed(2) ?? null,
+    remainingValue: mixedCurrency ? null : remainingUninvoiced?.toFixed(2) ?? null,
+    mixedCurrency,
     /** Posted invoices exceed the contract value — reported, not blocked (override policy unconfirmed). */
     overInvoiced: remainingUninvoiced !== null && remainingUninvoiced.lessThan(0),
     byCurrency,

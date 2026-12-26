@@ -7,10 +7,12 @@ import type {
 } from "@prisma/client";
 import type { MovementTotals } from "./non-asset-stock-movements.service.js";
 import { decimalToNumber } from "./non-asset-stock-quantities.js";
+import { stripAssetFinancials } from "../../shared/auth/finance-access.js";
 
 type StockWithRelations = NonAssetStockItem & {
   category: { categoryId: bigint; categoryName: string } | null;
-  purchaseOrder?: Pick<PurchaseOrder, "purchaseOrderId" | "poNumber" | "poDate"> | null;
+  purchaseOrder?: (Pick<PurchaseOrder, "purchaseOrderId" | "poNumber" | "poDate">
+    & Partial<Pick<PurchaseOrder, "orderType">>) | null;
 };
 
 type MovementWithRelations = NonAssetStockMovement & {
@@ -18,9 +20,9 @@ type MovementWithRelations = NonAssetStockMovement & {
   performedByUser?: Pick<User, "userId" | "displayName"> | null;
 };
 
-export function enrichNonAssetStockItem(item: StockWithRelations, totals?: MovementTotals) {
+export function enrichNonAssetStockItem(item: StockWithRelations, totals?: MovementTotals, includeFinancials = false) {
   return {
-    ...item,
+    ...(includeFinancials ? item : stripAssetFinancials(item)),
     quantityOnHand: decimalToNumber(item.quantityOnHand),
     quantityAvailable: decimalToNumber(item.quantityAvailable),
     quantityTotalReceived: decimalToNumber(item.quantityOnHand),

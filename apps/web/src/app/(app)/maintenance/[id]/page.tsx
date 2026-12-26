@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
 
+import { useRecordEditDialog } from "@/lib/hooks/use-record-edit-dialog";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
 import {
@@ -51,7 +52,6 @@ export default function MaintenanceDetailPage() {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const canManage = hasPermission(PermissionKeys.maintenanceManage);
-  const [editOpen, setEditOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
 
   const { data, isLoading, isError, error } = useQuery({
@@ -61,6 +61,7 @@ export default function MaintenanceDetailPage() {
 
   const record = data;
   const closed = record?.status === "COMPLETED" || record?.status === "CANCELLED";
+  const [editOpen, setEditOpen] = useRecordEditDialog(canManage && !!record && !closed);
 
   const editForm = useForm<UpdateMaintenanceInput>({
     resolver: zodResolver(updateMaintenanceSchema),

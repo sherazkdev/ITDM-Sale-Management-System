@@ -11,8 +11,8 @@ export class AuditService {
     result: "success" | "failure";
     metadata?: Prisma.InputJsonValue;
     requestId?: string;
-  }): Promise<void> {
-    return this.prisma.auditLog
+  }, client: Pick<Prisma.TransactionClient, "auditLog"> = this.prisma): Promise<void> {
+    return client.auditLog
       .create({
         data: {
           actorUserId: input.actorUserId,

@@ -32,6 +32,19 @@ describe("updateContractSchema", () => {
   it("allows partial updates", () => {
     expect(updateContractSchema.safeParse({ renewalStatus: "Pending" }).success).toBe(true);
   });
+
+  it("keeps decimal text exact and allows an optional empty value", () => {
+    expect(updateContractSchema.parse({ contractValue: "9007199254740993.01" }).contractValue).toBe("9007199254740993.01");
+    expect(updateContractSchema.parse({ contractValue: "" }).contractValue).toBe("");
+    expect(updateContractSchema.safeParse({ contractValue: "12.345" }).success).toBe(false);
+  });
+
+  it("enforces the plant choices and calendar date order", () => {
+    expect(updateContractSchema.safeParse({ plant: "P002", startDate: "2024-02-29", expiryDate: "2024-03-01" }).success).toBe(true);
+    expect(updateContractSchema.safeParse({ plant: "P003" }).success).toBe(false);
+    expect(updateContractSchema.safeParse({ startDate: "2026-02-29" }).success).toBe(false);
+    expect(updateContractSchema.safeParse({ startDate: "2024-03-01", expiryDate: "2024-02-29" }).success).toBe(false);
+  });
 });
 
 describe("createPurchaseOrderSchema", () => {

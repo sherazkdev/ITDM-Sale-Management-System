@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
 
+import { useRecordEditDialog } from "@/lib/hooks/use-record-edit-dialog";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
 import {
@@ -46,7 +46,6 @@ export default function SoftwareLicenseDetailPage() {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const canManage = hasPermission(PermissionKeys.licensesManage);
-  const [editOpen, setEditOpen] = useState(false);
 
   const { data, isError, error } = useQuery({
     queryKey: ["software-licenses", id],
@@ -54,6 +53,7 @@ export default function SoftwareLicenseDetailPage() {
   });
 
   const license = data;
+  const [editOpen, setEditOpen] = useRecordEditDialog(canManage && !!license);
 
   const editForm = useForm<UpdateLicenseInput>({
     resolver: zodResolver(updateLicenseSchema),

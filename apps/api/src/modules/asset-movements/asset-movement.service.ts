@@ -8,7 +8,8 @@ import {
 } from "../../shared/domain/asset-status.js";
 import { runInTransaction } from "../../shared/db/transaction.js";
 import type { AuditService } from "../../shared/audit/audit.service.js";
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { assetInventoryRelations, withInventoryDetails } from "../assets/asset-inventory-details.js";
 
 type MovementLine = { assetId: bigint; conditionNotes?: string };
 
@@ -51,6 +52,7 @@ export class AssetMovementService {
       employeeId: bigint;
       receivingDepartment?: string;
       referenceNumber?: string;
+      location?: string;
       occurredAt?: string;
       assets: MovementLine[];
     },
@@ -81,6 +83,7 @@ export class AssetMovementService {
         data: {
           documentType: AssetMovementDocumentType.ISSUANCE,
           referenceNumber: input.referenceNumber,
+          location: input.location || undefined,
           employeeId: input.employeeId,
           receivingDepartment,
           processedByUserId: actor.userId,
@@ -140,23 +143,9 @@ export class AssetMovementService {
         targetId: String(document.documentId),
         result: "success",
         requestId: actor.requestId,
-      });
+      }, tx);
 
-      return tx.assetMovementDocument.findUnique({
-        where: { documentId: document.documentId },
-        include: {
-          lines: { include: { asset: true, transaction: true } },
-          employee: {
-            select: {
-              employeeId: true,
-              employeeNumber: true,
-              fullName: true,
-              department: true,
-              designation: true,
-            },
-          },
-        },
-      });
+      return this.getDocument(document.documentId, tx);
     });
   }
 
@@ -164,6 +153,7 @@ export class AssetMovementService {
     input: {
       employeeId: bigint;
       referenceNumber?: string;
+      location?: string;
       occurredAt?: string;
       assets: MovementLine[];
     },
@@ -181,6 +171,7 @@ export class AssetMovementService {
         data: {
           documentType: AssetMovementDocumentType.RETURN,
           referenceNumber: input.referenceNumber,
+          location: input.location || undefined,
           employeeId: input.employeeId,
           processedByUserId: actor.userId,
           occurredAt,
@@ -242,31 +233,20 @@ export class AssetMovementService {
         targetId: String(document.documentId),
         result: "success",
         requestId: actor.requestId,
-      });
+      }, tx);
 
-      return tx.assetMovementDocument.findUnique({
-        where: { documentId: document.documentId },
-        include: {
-          lines: { include: { asset: true, transaction: true } },
-          employee: {
-            select: {
-              employeeId: true,
-              employeeNumber: true,
-              fullName: true,
-              department: true,
-              designation: true,
-            },
-          },
-        },
-      });
+      return this.getDocument(document.documentId, tx);
     });
   }
 
-  async getDocument(documentId: bigint) {
-    const doc = await this.prisma.assetMovementDocument.findUnique({
+  async getDocument(documentId: bigint, client: Prisma.TransactionClient = this.prisma) {
+    const doc = await client.assetMovementDocument.findUnique({
       where: { documentId },
       include: {
-        lines: { include: { asset: true, transaction: true } },
+        lines: {
+          orderBy: { documentLineId: "asc" },
+          include: { asset: { include: assetInventoryRelations }, transaction: true },
+        },
         employee: {
           select: {
             employeeId: true,
@@ -276,12 +256,16 @@ export class AssetMovementService {
             designation: true,
           },
         },
+        processedByUser: { select: { displayName: true } },
       },
     });
     if (!doc) {
       throw new AppError(ErrorCodes.NOT_FOUND, "Movement document not found", 404);
     }
-    return doc;
+    return {
+      ...doc,
+      lines: doc.lines.map((line) => ({ ...line, asset: withInventoryDetails(line.asset) })),
+    };
   }
 
   async getCurrentHolder(assetId: bigint) {

@@ -9,24 +9,25 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft, Archive, Pencil, RefreshCcw } from "lucide-react";
 
+import { useRecordEditDialog } from "@/lib/hooks/use-record-edit-dialog";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
 import { StatusPill } from "@/components/common/StatusPill";
 import {
-  DetailField,
   DetailRecordLayout,
-  RecordOverviewCard,
 } from "@/components/crud/DetailRecordLayout";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { ConfirmDialog } from "@/components/crud/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { FormField } from "@/components/forms/FormField";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -54,6 +55,9 @@ import {
 } from "@/lib/domain/asset-status-ui";
 import { ApiClientError } from "@/lib/api/client";
 import { OfficialMovementDownloadButton } from "@/components/inventory/OfficialMovementDownloadButton";
+import { InventoryMetadataFields } from "@/components/inventory/InventoryMetadataFields";
+import { InventoryDetailSections, InventoryOrderLink } from "@/components/inventory/InventoryDetailSections";
+import { changedInventoryFields } from "@/lib/api/inventory-details";
 
 function formatDateTime(iso: string) {
   const d = new Date(iso);
@@ -66,13 +70,9 @@ export default function AssetDetailPage() {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const canManage = hasPermission(PermissionKeys.assetsManage);
-  const canSeeFinancials =
-    hasPermission(PermissionKeys.assetsManage) ||
-    hasPermission(PermissionKeys.assetsFinancialsRead) ||
-    hasPermission(PermissionKeys.invoicesRead);
+  const canSeeFinancials = hasPermission(PermissionKeys.assetsFinancialsRead);
   const canDownloadOfficial = hasPermission(PermissionKeys.assetsRead);
 
-  const [editOpen, setEditOpen] = useState(false);
   const [retireOpen, setRetireOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const [statusTarget, setStatusTarget] = useState<ManualAssetStatus | "">("");
@@ -86,6 +86,7 @@ export default function AssetDetailPage() {
     enabled: !!id,
   });
 
+  const [editOpen, setEditOpen] = useRecordEditDialog(canManage && !!asset);
   const { data: holder } = useQuery({
     queryKey: ["asset", id, "holder"],
     queryFn: () => fetchAssetCurrentHolder(id),
@@ -103,11 +104,19 @@ export default function AssetDetailPage() {
     values: asset
       ? {
           assetName: asset.assetName,
+          itemType: asset.itemType === "Software" || asset.itemType === "Hardware" ? asset.itemType : "",
+          subcategory: asset.category?.categoryName ?? "",
+          make: asset.make ?? "",
+          model: asset.model ?? "",
+          description: asset.description ?? "",
           serialNumber: asset.serialNumber ?? "",
           currentLocation: asset.currentLocation ?? "",
+          purchaseDate: asset.purchaseDate?.slice(0, 10) ?? "",
+          ...(canSeeFinancials ? { purchaseCost: asset.purchaseCost ?? "" } : {}),
         }
       : undefined,
   });
+  const { dirtyFields: changedDetails, isDirty: detailsDirty, errors: detailErrors } = editForm.formState;
 
   const updateMutation = useMutation({
     mutationFn: (input: UpdateAssetMetadataInput) => updateAssetMetadata(id, input),
@@ -115,10 +124,8 @@ export default function AssetDetailPage() {
       toast.success("Asset updated");
       void queryClient.invalidateQueries({ queryKey: ["asset", id] });
       void queryClient.invalidateQueries({ queryKey: ["assets"] });
+      void queryClient.invalidateQueries({ queryKey: ["asset-categories"] });
       setEditOpen(false);
-    },
-    onError: (err) => {
-      toast.error(err instanceof ApiClientError ? err.message : "Update failed");
     },
   });
 
@@ -223,6 +230,9 @@ export default function AssetDetailPage() {
           return (
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <span className="tabular text-sm">{doc.documentNumber ?? doc.documentId}</span>
+              <Link className="text-primary hover:underline" href={`/asset-issuance?documentId=${doc.documentId}&type=${kind}`}>
+                View form
+              </Link>
               {canDownloadOfficial ? (
                 <OfficialMovementDownloadButton documentId={doc.documentId} kind={kind} />
               ) : null}
@@ -261,6 +271,8 @@ export default function AssetDetailPage() {
   const statusTargets = MANUAL_ASSET_TRANSITIONS[asset.assetStatus] ?? [];
   const canChangeStatus = canManage && statusTargets.length > 0;
   const reasonRequired = statusTarget !== "" && assetTransitionRequiresReason(statusTarget);
+  const purchaseOrder = <InventoryOrderLink id={asset.linkedPurchaseOrderId} number={asset.linkedPoNumber}
+    orderType={asset.linkedPurchaseOrderType} conflict={asset.purchaseOrderConflict} />;
 
   return (
     <div className="flex flex-col gap-6">
@@ -279,7 +291,7 @@ export default function AssetDetailPage() {
             {canManage ? (
               <Button variant="outline" size="md" onClick={() => setEditOpen(true)}>
                 <Pencil className="h-4 w-4" />
-                Edit metadata
+                Edit
               </Button>
             ) : null}
             {canChangeStatus ? (
@@ -308,23 +320,12 @@ export default function AssetDetailPage() {
         }
       />
 
-      <RecordOverviewCard>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold truncate">{asset.assetName}</h2>
-            <p className="text-sm text-muted-foreground font-medium tabular">{asset.assetCode}</p>
-          </div>
-          <StatusPill
-            status={assetStatusToPill(asset.assetStatus)}
-            label={ASSET_STATUS_LABELS[asset.assetStatus] ?? asset.assetStatus}
-            dot
-          />
-        </div>
-      </RecordOverviewCard>
-
       <DetailRecordLayout
+        className="[&>div:last-child]:order-first lg:[&>div:last-child]:order-none"
         aside={
-          <SectionCard title="Current holder" description="Employee holding this asset, if issued.">
+          <SectionCard title="Asset status and custody">
+            <div className="mb-3"><StatusPill status={assetStatusToPill(asset.assetStatus)}
+              label={ASSET_STATUS_LABELS[asset.assetStatus] ?? asset.assetStatus} dot /></div>
             {holder ? (
               <p className="text-sm">
                 <Link
@@ -341,25 +342,10 @@ export default function AssetDetailPage() {
           </SectionCard>
         }
       >
-        <SectionCard title="Register details">
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <DetailField label="Code" value={asset.assetCode} />
-            <DetailField label="Category" value={asset.category?.categoryName ?? "—"} />
-            <DetailField label="Serial number" value={asset.serialNumber ?? "—"} />
-            <DetailField label="Location" value={asset.currentLocation ?? "—"} />
-            <DetailField label="Purchase date" value={asset.purchaseDate ?? "—"} />
-            {canSeeFinancials ? (
-              <DetailField
-                label="Purchase cost"
-                value={
-                  asset.purchaseCost != null && asset.purchaseCost !== ""
-                    ? asset.purchaseCost
-                    : "—"
-                }
-              />
-            ) : null}
-          </dl>
-        </SectionCard>
+        <InventoryDetailSections category="Fixed Asset" code={asset.assetCode} itemType={asset.itemType}
+          subcategory={asset.category?.categoryName} identifier={asset.serialNumber} make={asset.make} model={asset.model}
+          description={asset.itemDescription} purchaseDate={asset.purchaseDate} purchaseCost={asset.purchaseCost}
+          showPrice={canSeeFinancials} location={asset.currentLocation} purchaseOrder={purchaseOrder} />
 
         {statusHistory.length > 0 ? (
           <SectionCard title="Status changes" description="Update status, dispose off and write-off history (audited)." flush>
@@ -383,38 +369,45 @@ export default function AssetDetailPage() {
         </SectionCard>
       </DetailRecordLayout>
 
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent>
+      <Dialog open={editOpen} onOpenChange={(open) => { if (!open) editForm.reset(); setEditOpen(open); }}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle>Edit metadata</DialogTitle>
+            <DialogTitle>Edit asset details</DialogTitle>
+            <DialogDescription>{asset.assetName}</DialogDescription>
           </DialogHeader>
-          <form
-            onSubmit={editForm.handleSubmit((values) => updateMutation.mutate(values))}
-            className="flex flex-col gap-4"
-            noValidate
-          >
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="edit-assetName">Asset name</Label>
-              <Input id="edit-assetName" {...editForm.register("assetName")} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="edit-serial">Serial number</Label>
-              <Input id="edit-serial" {...editForm.register("serialNumber")} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="edit-location">Location</Label>
-              <Input id="edit-location" {...editForm.register("currentLocation")} />
-            </div>
-            {editForm.formState.errors.root ? (
-              <p className="text-xs text-destructive">{editForm.formState.errors.root.message}</p>
-            ) : null}
+          <form className="flex flex-col gap-4" noValidate
+            onSubmit={editForm.handleSubmit((values) => {
+              if (!updateMutation.isPending) updateMutation.mutate(changedInventoryFields(values, changedDetails));
+            })}>
+            <InventoryMetadataFields category="Fixed Asset" subcategory={editForm.watch("subcategory")}
+              onSubcategorySelect={(name) => editForm.setValue("subcategory", name, { shouldDirty: true, shouldValidate: true })}
+              legacyType={asset.itemType === "Hardware" || asset.itemType === "Software" ? undefined : asset.itemType ?? undefined}
+              errors={detailErrors} fields={{
+                type: editForm.register("itemType"), subcategory: editForm.register("subcategory"),
+                make: editForm.register("make"), model: editForm.register("model"),
+                identifier: editForm.register("serialNumber"), description: editForm.register("description"),
+                purchaseDate: editForm.register("purchaseDate"),
+                purchaseCost: canSeeFinancials ? editForm.register("purchaseCost") : undefined,
+              }}
+              identification={<>
+                <FormField label="SAP Asset Code" htmlFor="edit-assetCode">
+                  <Input id="edit-assetCode" value={asset.assetCode} readOnly />
+                </FormField>
+                <FormField label="Asset name" htmlFor="edit-assetName" required error={detailErrors.assetName?.message}>
+                  <Input id="edit-assetName" error={!!detailErrors.assetName} {...editForm.register("assetName")} />
+                </FormField>
+              </>}
+              purchaseOrder={<FormField label="PO Number">{purchaseOrder}</FormField>}
+              locationAndStock={
+                <FormField label="Location" htmlFor="edit-location" error={detailErrors.currentLocation?.message}>
+                  <Input id="edit-location" {...editForm.register("currentLocation")} />
+                </FormField>
+              }
+            />
+            {updateMutation.isError ? <p role="alert" className="text-sm text-destructive">{updateMutation.error.message}</p> : null}
             <DialogFooter className="gap-2 sm:gap-0">
-              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={updateMutation.isPending}>
-                Save
-              </Button>
+              <Button type="button" variant="outline" onClick={() => { editForm.reset(); setEditOpen(false); }}>Cancel</Button>
+              <Button type="submit" disabled={!detailsDirty} loading={updateMutation.isPending}>Save</Button>
             </DialogFooter>
           </form>
         </DialogContent>

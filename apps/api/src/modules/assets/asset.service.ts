@@ -8,11 +8,12 @@ import {
   normalizeAssetCode,
   transitionRequiresReason,
 } from "../../shared/domain/asset-status.js";
-import { isNonNegative } from "../../shared/money/decimal-math.js";
+import { inventoryDetailsData, inventorySubcategory, type InventoryDetailsInput } from "../../shared/domain/inventory-details.js";
 import { stripAssetFinancials } from "../../shared/auth/finance-access.js";
 import type { AuditService } from "../../shared/audit/audit.service.js";
 import type { PaginationQuery } from "../../shared/http/pagination.schema.js";
 import type { AssetRepository } from "./asset.repository.js";
+import { withInventoryDetails } from "./asset-inventory-details.js";
 import type { PrismaClient } from "@prisma/client";
 
 export type AssetViewOptions = { includeFinancials: boolean };
@@ -29,29 +30,28 @@ export class AssetService {
   ) {}
 
   async register(
-    input: {
+    input: InventoryDetailsInput & {
       assetCode: string;
       assetName: string;
       categoryId?: bigint;
       serialNumber?: string;
+      itemType?: "Software" | "Hardware" | null;
+      description?: string | null;
       purchaseOrderId?: bigint;
       purchaseOrderLineId?: bigint;
-      purchaseDate?: string;
-      purchaseCost?: number;
       currentLocation?: string;
     },
     auditContext: { actorUserId?: bigint; requestId?: string },
     view: AssetViewOptions = { includeFinancials: true },
   ) {
     const assetCode = normalizeAssetCode(input.assetCode);
-    if (input.purchaseCost !== undefined && !isNonNegative(input.purchaseCost)) {
-      throw new AppError(ErrorCodes.VALIDATION_ERROR, "Purchase cost must be non-negative", 422);
-    }
-
     try {
-      const asset = await this.repository.create({
+      const record: Prisma.AssetCreateInput = {
         assetCode,
         assetName: input.assetName.trim(),
+        ...inventoryDetailsData(input),
+        itemType: input.itemType,
+        description: input.description || undefined,
         category: input.categoryId ? { connect: { categoryId: input.categoryId } } : undefined,
         serialNumber: input.serialNumber,
         purchaseOrder: input.purchaseOrderId
@@ -60,12 +60,16 @@ export class AssetService {
         purchaseOrderLine: input.purchaseOrderLineId
           ? { connect: { purchaseOrderLineId: input.purchaseOrderLineId } }
           : undefined,
-        purchaseDate: input.purchaseDate ? new Date(input.purchaseDate) : undefined,
-        purchaseCost:
-          input.purchaseCost !== undefined ? new Prisma.Decimal(input.purchaseCost) : undefined,
         currentLocation: input.currentLocation,
         assetStatus: AssetStatus.inStock,
-      });
+      };
+      const name = input.subcategory;
+      const asset = name && this.prisma
+        ? await this.prisma.$transaction(async (tx) => this.repository.create({
+          ...record,
+          category: { connect: await inventorySubcategory(tx, name) },
+        }, tx))
+        : await this.repository.create(record);
       await this.audit.record({
         actorUserId: auditContext.actorUserId,
         action: "asset.register",
@@ -185,21 +189,39 @@ export class AssetService {
     if (!asset) {
       throw new AppError(ErrorCodes.NOT_FOUND, "Asset not found", 404);
     }
-    return view.includeFinancials ? asset : stripAssetFinancials(asset);
+    const result = withInventoryDetails(asset);
+    return view.includeFinancials ? result : stripAssetFinancials(result);
   }
 
   async updateMetadata(
     assetId: bigint,
-    data: { assetName?: string; serialNumber?: string; currentLocation?: string },
+    data: InventoryDetailsInput & {
+      assetName?: string;
+      serialNumber?: string | null;
+      currentLocation?: string | null;
+      itemType?: "Software" | "Hardware" | null;
+      description?: string | null;
+    },
     auditContext: { actorUserId?: bigint; requestId?: string },
     view: AssetViewOptions = { includeFinancials: true },
   ) {
     try {
-      const asset = await this.repository.updateMetadata(assetId, {
+      const fields: Prisma.AssetUpdateInput = {
+        ...inventoryDetailsData(data),
         ...(data.assetName ? { assetName: data.assetName.trim() } : {}),
         ...(data.serialNumber !== undefined ? { serialNumber: data.serialNumber } : {}),
         ...(data.currentLocation !== undefined ? { currentLocation: data.currentLocation } : {}),
-      });
+        itemType: data.itemType,
+        description: data.description === undefined ? undefined : data.description || null,
+        category: data.subcategory === null ? { disconnect: true } : undefined,
+      };
+      const name = data.subcategory;
+      const asset = name && this.prisma
+        ? await this.prisma.$transaction(async (tx) => this.repository.updateMetadata(assetId, {
+          ...fields,
+          category: { connect: await inventorySubcategory(tx, name) },
+        }, tx))
+        : await this.repository.updateMetadata(assetId, fields);
       await this.audit.record({
         actorUserId: auditContext.actorUserId,
         action: "asset.update_metadata",
@@ -254,16 +276,14 @@ export class AssetService {
 
   async list(
     query: PaginationQuery,
-    filters: { search?: string; categoryId?: bigint; status?: string },
+    filters: { search?: string; categoryId?: bigint; status?: string; assigneeEmployeeId?: bigint },
     view: AssetViewOptions,
   ) {
     const result = await this.repository.list(query, filters);
-    if (view.includeFinancials) {
-      return result;
-    }
+    const items = result.items.map(withInventoryDetails);
     return {
       ...result,
-      items: result.items.map((a) => stripAssetFinancials(a)),
+      items: view.includeFinancials ? items : items.map(stripAssetFinancials),
     };
   }
 

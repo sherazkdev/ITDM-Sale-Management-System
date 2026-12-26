@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
 import { useForm, Controller } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -38,13 +39,14 @@ export function NonAssetStockOperations({ item, canManage }: { item: NonAssetSto
   const queryClient = useQueryClient();
   const [action, setAction] = useState<ActionKind>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const confirmationId = useRef<string | null>(null);
 
   const movementsQuery = useQuery({
     queryKey: ["non-asset-stock", item.stockItemId, "movements"],
     queryFn: () => fetchNonAssetStockMovements(item.stockItemId),
   });
 
-  const { register, handleSubmit, control, reset, watch } = useForm<MovementForm>({ defaultValues: EMPTY });
+  const { register, handleSubmit, control, reset, watch, formState: { errors } } = useForm<MovementForm>({ defaultValues: EMPTY });
   const quantity = watch("quantity");
 
   const movementMutation = useMutation({
@@ -55,7 +57,7 @@ export function NonAssetStockOperations({ item, canManage }: { item: NonAssetSto
         referenceReason: values.referenceReason.trim() || undefined,
         employeeId: values.employeeId || undefined,
         department: values.department.trim() || undefined,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: confirmationId.current ?? undefined,
       };
       if (action === "issue") return issueNonAssetStock(item.stockItemId, body);
       if (action === "return") return returnNonAssetStock(item.stockItemId, body);
@@ -68,6 +70,7 @@ export function NonAssetStockOperations({ item, canManage }: { item: NonAssetSto
       void queryClient.invalidateQueries({ queryKey: ["non-asset-stock", item.stockItemId] });
       void queryClient.invalidateQueries({ queryKey: ["non-asset-stock"] });
       setConfirmOpen(false);
+      confirmationId.current = null;
       setAction(null);
       reset(EMPTY);
     },
@@ -85,6 +88,15 @@ export function NonAssetStockOperations({ item, canManage }: { item: NonAssetSto
     },
     { key: "at", header: "When", cell: (r) => new Date(r.createdAt).toLocaleString() },
     { key: "ref", header: "Reference", hideOnMobile: true, cell: (r) => r.referenceReason ?? "—" },
+    {
+      key: "document",
+      header: "Form",
+      cell: (row) => row.movementType === "ISSUE" || row.movementType === "RETURN" ? (
+        <Link className="text-primary hover:underline" href={`/asset-issuance?stockItemId=${item.stockItemId}&movementId=${row.movementId}`}>
+          View form
+        </Link>
+      ) : "—",
+    },
   ];
 
   const actionTitle =
@@ -119,13 +131,20 @@ export function NonAssetStockOperations({ item, canManage }: { item: NonAssetSto
           {action ? (
             <form
               className="mt-4 grid gap-4 md:grid-cols-2"
-              onSubmit={handleSubmit(() => setConfirmOpen(true))}
+              onSubmit={handleSubmit(() => {
+                confirmationId.current = crypto.randomUUID();
+                setConfirmOpen(true);
+              })}
             >
               <p className="text-sm text-muted-foreground md:col-span-2">
                 Available: <strong>{item.quantityAvailable}</strong> {item.unitOfMeasure}
               </p>
-              <FormField label={`Quantity (${item.unitOfMeasure})`} htmlFor="qty" required>
-                <Input id="qty" type="number" step="0.0001" min="0" {...register("quantity", { required: true })} />
+              <FormField label={`Quantity (${item.unitOfMeasure})`} htmlFor="qty" required error={errors.quantity?.message}>
+                <Input id="qty" type="number" step="0.0001" min="0" error={!!errors.quantity}
+                  {...register("quantity", {
+                    required: "Enter a quantity",
+                    validate: (value) => Number(value) > 0 || "Quantity must be greater than zero",
+                  })} />
               </FormField>
               {(action === "issue" || action === "return") && (
                 <>
@@ -179,7 +198,12 @@ export function NonAssetStockOperations({ item, canManage }: { item: NonAssetSto
           columns={columns}
           getRowId={(r) => r.movementId}
           loading={movementsQuery.isLoading}
-          empty={<p className="p-4 text-sm text-muted-foreground">No movements recorded.</p>}
+          empty={movementsQuery.isError ? (
+            <div role="alert" className="p-4 text-sm text-destructive">
+              Movement history could not be loaded.{" "}
+              <Button variant="link" className="h-auto p-0" onClick={() => movementsQuery.refetch()}>Retry</Button>
+            </div>
+          ) : <p className="p-4 text-sm text-muted-foreground">No movements recorded.</p>}
           tableId="non-asset-movements"
           sortMode="off"
         />

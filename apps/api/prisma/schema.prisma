@@ -39,6 +39,7 @@ model Department {
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   employees      Employee[]
+  contracts      Contract[]
   legacyLabels   DepartmentLegacyLabel[]
 
   @@map("departments")
@@ -64,12 +65,16 @@ model Employee {
   department     String? @db.VarChar(128)
   departmentId   BigInt? @map("department_id")
   designation    String? @db.VarChar(128)
+  positionPackage String? @map("position_package") @db.VarChar(12)
   cnicNumber     String? @unique(map: "employees_cnic_number_key") @map("cnic_number") @db.VarChar(13)
   officialPhone  String? @map("official_phone") @db.VarChar(64)
   officialEmail  String? @map("official_email") @db.VarChar(255)
   personalPhone  String? @map("personal_phone") @db.VarChar(64)
   personalEmail  String? @map("personal_email") @db.VarChar(255)
   joiningDate    DateTime? @map("joining_date") @db.Date
+  dateOfBirth    DateTime? @map("date_of_birth") @db.Date
+  gender         String? @db.Text
+  address        String? @db.Text
   contactNumber  String? @map("contact_number") @db.VarChar(64)
   email          String? @db.VarChar(255)
   isActive       Boolean @default(true) @map("is_active")
@@ -79,6 +84,8 @@ model Employee {
   user                     User?
   movementDocuments        AssetMovementDocument[]
   nonAssetStockMovements   NonAssetStockMovement[]
+  requisitionedOrders      PurchaseOrder[]
+  endUserContracts         Contract[]
   departmentRef            Department? @relation(fields: [departmentId], references: [departmentId], onDelete: SetNull)
 
   @@index([departmentId])
@@ -128,14 +135,23 @@ model Contract {
   currency       String?  @db.Char(3)
   renewalStatus  String?  @map("renewal_status") @db.VarChar(64)
   documentPath   String?  @map("document_path") @db.VarChar(512)
+  plant          String?  @db.VarChar(4)
+  budgetHead     String?  @map("budget_head") @db.VarChar(128)
+  accountAssignmentCategory String? @map("account_assignment_category") @db.VarChar(128)
+  departmentId   BigInt?  @map("department_id")
+  endUserId      BigInt?  @map("end_user_id")
 
   vendor             Vendor              @relation(fields: [vendorId], references: [vendorId], onDelete: Restrict)
+  department         Department?         @relation(fields: [departmentId], references: [departmentId], onDelete: Restrict)
+  endUser            Employee?           @relation(fields: [endUserId], references: [employeeId], onDelete: Restrict)
   purchaseOrders     PurchaseOrder[]
   maintenanceRecords MaintenanceRecord[]
   maintenanceSchedules MaintenanceSchedule[]
 
   @@index([vendorId])
   @@index([expiryDate])
+  @@index([departmentId])
+  @@index([endUserId])
   @@map("contracts")
 }
 
@@ -167,8 +183,16 @@ model PurchaseOrder {
   deliveryPeriod      String?   @map("delivery_period") @db.VarChar(255)
   incoterms           String?   @db.VarChar(128)
   termsNotes          String?   @map("terms_notes") @db.Text
+  expenseType         String?   @map("expense_type") @db.VarChar(5)
+  plant               String?   @db.VarChar(4)
+  prNumber            String?   @map("pr_number") @db.VarChar(64)
+  requisitionerId     BigInt?   @map("requisitioner_id")
+  approvedBy          String?   @map("approved_by") @db.VarChar(255)
+  glAccountOrCostCenter String? @map("gl_account_or_cost_center") @db.VarChar(128)
+  orderNetwork        String?   @map("order_network") @db.VarChar(128)
 
   vendor             Vendor              @relation(fields: [vendorId], references: [vendorId], onDelete: Restrict)
+  requisitioner      Employee?           @relation(fields: [requisitionerId], references: [employeeId], onDelete: Restrict)
   contract           Contract?           @relation(fields: [contractId], references: [contractId], onDelete: Restrict)
   invoices           Invoice[]
   assets             Asset[]
@@ -184,6 +208,7 @@ model PurchaseOrder {
   @@index([status])
   @@index([validUntil])
   @@index([orderType])
+  @@index([requisitionerId])
   @@map("purchase_orders")
 }
 
@@ -219,8 +244,12 @@ model Asset {
   assetId         BigInt    @id @default(autoincrement()) @map("asset_id")
   assetCode       String    @unique @map("asset_code") @db.VarChar(64)
   assetName       String    @map("asset_name") @db.VarChar(255)
-  /// Legacy optional (Phase 02): client removed Category from active Add Stock UX; historical rows keep their category.
+  /// Optional dynamic subcategory from the existing category catalog.
   categoryId      BigInt?   @map("category_id")
+  itemType        String?   @map("item_type") @db.VarChar(64)
+  make            String?   @db.VarChar(128)
+  model           String?   @db.VarChar(128)
+  description     String?   @db.Text
   serialNumber    String?   @map("serial_number") @db.VarChar(128)
   purchaseOrderId BigInt?   @map("purchase_order_id")
   purchaseDate    DateTime? @map("purchase_date") @db.Date
@@ -254,7 +283,12 @@ model NonAssetStockItem {
   itemName         String    @map("item_name") @db.VarChar(255)
   /// Client classification (e.g. consumable, cable) — distinct from category tree.
   itemType         String?   @map("item_type") @db.VarChar(64)
-  /// Legacy optional (Phase 02).
+  make             String?   @db.VarChar(128)
+  model            String?   @db.VarChar(128)
+  itemIdentifier   String?   @map("item_identifier") @db.VarChar(128)
+  purchaseDate     DateTime? @map("purchase_date") @db.Date
+  purchaseCost     Decimal?  @map("purchase_cost") @db.Decimal(18, 2)
+  /// Optional dynamic subcategory from the existing category catalog.
   categoryId       BigInt?   @map("category_id")
   quantityOnHand      Decimal @map("quantity_on_hand") @db.Decimal(18, 4)
   /// Usable quantity in store (reduced by issue/write-off; increased by return/replenishment).
@@ -290,6 +324,8 @@ model NonAssetStockMovement {
   department          String?                     @db.VarChar(128)
   performedByUserId   BigInt?                     @map("performed_by_user_id")
   referenceReason     String?                     @map("reference_reason") @db.VarChar(255)
+  location            String?                     @db.VarChar(255)
+  conditionNotes      String?                     @map("condition_notes") @db.Text
   idempotencyKey      String?                     @unique @map("idempotency_key") @db.VarChar(128)
   createdAt           DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -662,6 +698,7 @@ model AssetMovementDocument {
   employeeId      BigInt?                   @map("employee_id")
   /// Department snapshot for issuance documents (D10).
   receivingDepartment String?               @map("receiving_department") @db.VarChar(128)
+  location        String?                   @db.VarChar(255)
   processedByUserId BigInt?                 @map("processed_by_user_id")
   occurredAt      DateTime                  @map("occurred_at") @db.Timestamptz(6)
   createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)

@@ -5,8 +5,10 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FolderTree, Pencil, Plus } from "lucide-react";
+import { FolderTree, Pencil } from "lucide-react";
 
+import { ManagementActions } from "@/components/common/ManagementActions";
+import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -53,6 +55,8 @@ export default function AssetCategoriesPage() {
     queryKey: ["asset-categories"],
     queryFn: fetchAssetCategories,
   });
+  const selection = useManagementSelection(categories.map((row) => row.categoryId));
+  const selected = categories.find((row) => selection.ids.has(row.categoryId));
 
   const createForm = useForm<CategoryFormValues>({
     resolver: zodResolver(createAssetCategorySchema),
@@ -137,15 +141,14 @@ export default function AssetCategoriesPage() {
       <PageHeader
         title="Asset categories"
         description="Category taxonomy for the asset register."
+        actionsAlignment="end"
         actions={
           canManage ? (
             <div className="flex flex-wrap items-center gap-2">
               <ImportModal entity="asset-categories" />
               <ExportMenu entity="asset-categories" />
-              <Button size="md" onClick={() => setCreateOpen(true)}>
-                <Plus className="h-4 w-4" />
-                Add category
-              </Button>
+              <ManagementActions entity="category" create={() => setCreateOpen(true)}
+                selectedCount={selection.ids.size} edit={selected ? () => setEditCategory(selected) : undefined} />
             </div>
           ) : null
         }
@@ -164,6 +167,7 @@ export default function AssetCategoriesPage() {
         <DataTable
           data={categories}
           columns={columns}
+          selection={canManage ? selection : undefined}
           getRowId={(c) => c.categoryId}
           loading={isLoading}
           empty={

@@ -2,6 +2,8 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import type { PaginationQuery } from "../../shared/http/pagination.schema.js";
 import { resolveListOrderBy } from "../../shared/http/list-sort.js";
 
+export const orderRequisitioner = { select: { employeeId: true, employeeNumber: true, fullName: true } } as const;
+
 export class PurchaseOrderRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -12,14 +14,14 @@ export class PurchaseOrderRepository {
   findById(purchaseOrderId: bigint) {
     return this.prisma.purchaseOrder.findUnique({
       where: { purchaseOrderId },
-      include: { lines: { orderBy: { lineNumber: "asc" } }, vendor: true, contract: true },
+      include: { lines: { orderBy: { lineNumber: "asc" } }, vendor: true, contract: true, requisitioner: orderRequisitioner },
     });
   }
 
   findByNumber(poNumber: string) {
     return this.prisma.purchaseOrder.findUnique({
       where: { poNumber },
-      include: { lines: { orderBy: { lineNumber: "asc" } }, vendor: true, contract: true },
+      include: { lines: { orderBy: { lineNumber: "asc" } }, vendor: true, contract: true, requisitioner: orderRequisitioner },
     });
   }
 

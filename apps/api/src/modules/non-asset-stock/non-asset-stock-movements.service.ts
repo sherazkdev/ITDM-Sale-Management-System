@@ -9,8 +9,25 @@ import {
   toDecimal,
 } from "./non-asset-stock-quantities.js";
 import { enrichNonAssetStockMovement, enrichNonAssetStockItem } from "./non-asset-stock.presenter.js";
+import { stripAssetFinancials } from "../../shared/auth/finance-access.js";
 
 type AuditCtx = { actorUserId?: bigint; requestId?: string };
+type StockHandoverInput = {
+  quantity: number;
+  employeeId?: bigint;
+  department?: string;
+  referenceReason?: string;
+  location?: string;
+  conditionNotes?: string;
+  idempotencyKey?: string;
+};
+
+const movementPeople = {
+  employee: {
+    select: { employeeId: true, employeeNumber: true, fullName: true, department: true, designation: true },
+  },
+  performedByUser: { select: { userId: true, displayName: true } },
+} satisfies Prisma.NonAssetStockMovementInclude;
 
 class IdempotencyConflictError extends Error {
   constructor(readonly idempotencyKey: string) {
@@ -65,10 +82,7 @@ export class NonAssetStockMovementsService {
     const [rows, total] = await Promise.all([
       this.prisma.nonAssetStockMovement.findMany({
         where,
-        include: {
-          employee: { select: { employeeId: true, employeeNumber: true, fullName: true, department: true } },
-          performedByUser: { select: { userId: true, displayName: true } },
-        },
+        include: movementPeople,
         orderBy: { createdAt: "desc" },
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
@@ -79,6 +93,51 @@ export class NonAssetStockMovementsService {
       items: rows.map(enrichNonAssetStockMovement),
       total,
     };
+  }
+
+  async getMovement(stockItemId: bigint, movementId: bigint) {
+    const record = await this.prisma.nonAssetStockMovement.findFirst({
+      where: {
+        stockItemId,
+        movementId,
+        movementType: { in: [NonAssetStockMovementType.ISSUE, NonAssetStockMovementType.RETURN] },
+      },
+      include: {
+        ...movementPeople,
+        stockItem: {
+          include: {
+            category: true,
+            purchaseOrder: { select: { purchaseOrderId: true, poNumber: true, poDate: true } },
+          },
+        },
+      },
+    });
+    if (!record) throw new AppError(ErrorCodes.NOT_FOUND, "Stock movement not found", 404);
+    const { stockItem, ...movement } = record;
+    return {
+      movement: enrichNonAssetStockMovement(movement),
+      item: enrichNonAssetStockItem(stockItem, await this.aggregateTotals(stockItemId)),
+    };
+  }
+
+  async outstandingForEmployee(employeeId: bigint) {
+    const groups = await this.prisma.nonAssetStockMovement.groupBy({
+      by: ["stockItemId", "movementType"],
+      where: {
+        employeeId,
+        movementType: { in: [NonAssetStockMovementType.ISSUE, NonAssetStockMovementType.RETURN] },
+      },
+      _sum: { quantity: true },
+    });
+    const outstanding = new Map<bigint, Prisma.Decimal>();
+    for (const group of groups) {
+      const current = outstanding.get(group.stockItemId) ?? new Prisma.Decimal(0);
+      const quantity = group._sum.quantity ?? 0;
+      outstanding.set(group.stockItemId, group.movementType === NonAssetStockMovementType.ISSUE
+        ? current.add(quantity)
+        : current.sub(quantity));
+    }
+    return new Map([...outstanding].filter(([, quantity]) => quantity.gt(0)));
   }
 
   private async outstandingIssuedToRecipient(
@@ -119,22 +178,16 @@ export class NonAssetStockMovementsService {
             purchaseOrder: { select: { purchaseOrderId: true, poNumber: true, poDate: true } },
           },
         },
-        employee: {
-          select: {
-            employeeId: true,
-            employeeNumber: true,
-            fullName: true,
-            department: true,
-          },
-        },
-        performedByUser: true,
+        ...movementPeople,
       },
     });
     if (!existing) return null;
+    const { stockItem, ...movement } = existing;
+    const publicMovement = { ...movement, stockItem: stripAssetFinancials(stockItem) };
     return {
-      movement: enrichNonAssetStockMovement(existing),
+      movement: enrichNonAssetStockMovement(publicMovement),
       item: enrichNonAssetStockItem(
-        existing.stockItem,
+        stockItem,
         await this.aggregateTotals(existing.stockItemId, client),
       ),
     };
@@ -207,13 +260,7 @@ export class NonAssetStockMovementsService {
 
   async issue(
     stockItemId: bigint,
-    input: {
-      quantity: number;
-      employeeId?: bigint;
-      department?: string;
-      referenceReason?: string;
-      idempotencyKey?: string;
-    },
+    input: StockHandoverInput,
     ctx: AuditCtx,
   ) {
     if (!input.employeeId && !input.department?.trim()) {
@@ -252,12 +299,11 @@ export class NonAssetStockMovementsService {
             department: input.department?.trim() || null,
             performedByUserId: ctx.actorUserId,
             referenceReason: input.referenceReason?.trim(),
+            location: input.location || undefined,
+            conditionNotes: input.conditionNotes || undefined,
             idempotencyKey: input.idempotencyKey,
           },
-          include: {
-            employee: { select: { employeeId: true, employeeNumber: true, fullName: true, department: true } },
-            performedByUser: { select: { userId: true, displayName: true } },
-          },
+          include: movementPeople,
         });
 
         const updated = await tx.nonAssetStockItem.update({
@@ -277,7 +323,7 @@ export class NonAssetStockMovementsService {
           result: "success",
           requestId: ctx.requestId,
           metadata: { quantity: input.quantity, movementId: String(movement.movementId) },
-        });
+        }, tx);
 
         return {
           movement: enrichNonAssetStockMovement(movement),
@@ -290,13 +336,7 @@ export class NonAssetStockMovementsService {
 
   async returnStock(
     stockItemId: bigint,
-    input: {
-      quantity: number;
-      employeeId?: bigint;
-      department?: string;
-      referenceReason?: string;
-      idempotencyKey?: string;
-    },
+    input: StockHandoverInput,
     ctx: AuditCtx,
   ) {
     if (!input.employeeId && !input.department?.trim()) {
@@ -341,12 +381,11 @@ export class NonAssetStockMovementsService {
             department: input.department?.trim() || null,
             performedByUserId: ctx.actorUserId,
             referenceReason: input.referenceReason?.trim(),
+            location: input.location || undefined,
+            conditionNotes: input.conditionNotes || undefined,
             idempotencyKey: input.idempotencyKey,
           },
-          include: {
-            employee: { select: { employeeId: true, employeeNumber: true, fullName: true, department: true } },
-            performedByUser: { select: { userId: true, displayName: true } },
-          },
+          include: movementPeople,
         });
 
         const updated = await tx.nonAssetStockItem.update({
@@ -366,7 +405,7 @@ export class NonAssetStockMovementsService {
           result: "success",
           requestId: ctx.requestId,
           metadata: { quantity: input.quantity, movementId: String(movement.movementId) },
-        });
+        }, tx);
 
         return {
           movement: enrichNonAssetStockMovement(movement),
@@ -490,7 +529,7 @@ export class NonAssetStockMovementsService {
           result: "success",
           requestId: ctx.requestId,
           metadata: { quantity: input.quantity, movementId: String(movement.movementId) },
-        });
+        }, tx);
 
         return {
           movement: enrichNonAssetStockMovement(movement),

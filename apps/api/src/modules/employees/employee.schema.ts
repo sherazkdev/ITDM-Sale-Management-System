@@ -11,6 +11,8 @@ const nullableText = (max: number) =>
     z.union([z.string().trim().max(max), z.null()]).optional(),
   );
 
+const optionalProfileText = z.string().trim().transform((value) => value || null).nullish();
+
 const emailSchema = z.preprocess(
   (value) => (typeof value === "string" && value.trim() === "" ? null : value),
   z.union([z.string().trim().email().max(255), z.null()]).optional(),
@@ -31,11 +33,11 @@ export const cnicNumberSchema = z.preprocess(
 
 const dateOnlySchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Joining date must use YYYY-MM-DD")
+  .regex(/^(?!0000)\d{4}-\d{2}-\d{2}$/, "Date must use YYYY-MM-DD")
   .refine((value) => {
     const parsed = new Date(`${value}T00:00:00.000Z`);
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-  }, "Joining date is invalid")
+  }, "Enter a valid calendar date")
   .transform((value) => new Date(`${value}T00:00:00.000Z`));
 
 export const createEmployeeSchema = z.object({
@@ -44,12 +46,16 @@ export const createEmployeeSchema = z.object({
   departmentId: departmentIdSchema,
   department: nullableText(128),
   designation: nullableText(128),
+  positionPackage: z.enum(["Approved", "Not Approved"]).nullish(),
   cnicNumber: cnicNumberSchema,
   officialPhone: nullableText(64),
   officialEmail: emailSchema,
   personalPhone: nullableText(64),
   personalEmail: emailSchema,
   joiningDate: z.union([dateOnlySchema, z.null()]).optional(),
+  dateOfBirth: dateOnlySchema.nullish(),
+  gender: optionalProfileText,
+  address: optionalProfileText,
   contactNumber: nullableText(64),
   email: emailSchema,
 });

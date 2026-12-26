@@ -1,6 +1,6 @@
 import { apiFetch, apiGet, apiGetPage, apiPatch, apiPost, type PaginatedResult } from "./client";
 import { toQueryString } from "./query-string";
-import type { CreateEmployeeInput, UpdateEmployeeInput } from "@/lib/validators/employee";
+import type { CreateEmployeeInput, UpdateEmployeeInput, positionPackageOptions } from "@/lib/validators/employee";
 
 export type Employee = {
   employeeId: string;
@@ -9,12 +9,16 @@ export type Employee = {
   departmentId: string | null;
   department: string | null;
   designation: string | null;
+  positionPackage: (typeof positionPackageOptions)[number] | null;
   cnicNumber?: string | null;
   officialPhone: string | null;
   officialEmail: string | null;
   personalPhone?: string | null;
   personalEmail?: string | null;
   joiningDate: string | null;
+  dateOfBirth?: string | null;
+  gender?: string | null;
+  address?: string | null;
   contactNumber: string | null;
   email: string | null;
   isActive: boolean;

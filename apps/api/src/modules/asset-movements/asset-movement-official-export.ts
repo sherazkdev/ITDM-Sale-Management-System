@@ -7,6 +7,7 @@ import { AppError } from "../../shared/errors/app-error.js";
 import { ErrorCodes } from "../../shared/errors/error-codes.js";
 import type { AppEnv } from "../../shared/config/env.js";
 import { dateOnlyIso } from "../../shared/domain/expiry-reminder-policy.js";
+import { assetInventoryRelations, withInventoryDetails } from "../assets/asset-inventory-details.js";
 
 const VALUE_COLUMN = 4;
 
@@ -46,7 +47,10 @@ export class AssetMovementOfficialExportService {
           },
         },
         processedByUser: true,
-        lines: { include: { asset: true } },
+        lines: {
+          orderBy: { documentLineId: "asc" },
+          include: { asset: { include: assetInventoryRelations } },
+        },
       },
     });
     if (!doc) {
@@ -87,7 +91,10 @@ export class AssetMovementOfficialExportService {
           .filter((v): v is string => Boolean(v)),
       ),
     ];
-    const items = doc.lines.map((l) => l.asset.assetName).join("; ");
+    const items = doc.lines.map(({ asset }) => {
+      const { itemDescription } = withInventoryDetails(asset);
+      return [asset.assetName, itemDescription].filter(Boolean).join(" — ");
+    }).join("; ");
     const codes = doc.lines.map((l) => l.asset.assetCode).join("; ");
     const staff = doc.processedByUser?.displayName ?? "";
     const holder = doc.employee?.fullName ?? "";
@@ -98,7 +105,7 @@ export class AssetMovementOfficialExportService {
     const txnDate = dateOnlyIso(doc.occurredAt);
 
     return {
-      location: locations.join("; "),
+      location: doc.location ?? locations.join("; "),
       department,
       userDesignation: employeeName,
       items,

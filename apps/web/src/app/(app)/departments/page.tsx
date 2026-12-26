@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Building2, Plus } from "lucide-react";
+import { Building2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { ManagementActions } from "@/components/common/ManagementActions";
+import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { DataTableToolbar } from "@/components/common/DataTableToolbar";
@@ -88,6 +90,8 @@ export default function DepartmentsPage() {
   });
 
   const rows = data?.data ?? [];
+  const selection = useManagementSelection(rows.map((row) => row.departmentId));
+  const selected = rows.find((row) => selection.ids.has(row.departmentId));
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
 
@@ -178,12 +182,11 @@ export default function DepartmentsPage() {
         eyebrow="Organization"
         title="Departments"
         description="Canonical department catalog linked to employees and reporting."
+        actionsAlignment="end"
         actions={
           canManage ? (
-            <Button size="md" onClick={openCreate}>
-              <Plus className="h-4 w-4" />
-              Add department
-            </Button>
+            <ManagementActions entity="department" create={openCreate}
+                selectedCount={selection.ids.size} edit={selected ? () => openEdit(selected) : undefined} />
           ) : null
         }
       />
@@ -245,6 +248,7 @@ export default function DepartmentsPage() {
           tableId="departments"
           data={rows}
           columns={columns}
+          selection={canManage ? selection : undefined}
           getRowId={(d) => d.departmentId}
           loading={isLoading}
           caption="Department catalog"

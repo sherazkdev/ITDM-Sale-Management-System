@@ -1,6 +1,7 @@
 import { apiGet, apiGetPage, apiPatch, apiPost } from "./client";
 import { toQueryString } from "./query-string";
 import type { RegisterAssetInput, UpdateAssetMetadataInput } from "@/lib/validators/asset";
+import { inventoryEditBody } from "./inventory-details";
 
 export type Asset = {
   assetId: string;
@@ -10,11 +11,20 @@ export type Asset = {
   /** Legacy — null for stock entered after the client removed Category from Add Stock. */
   categoryId: string | null;
   serialNumber: string | null;
+  itemType?: string | null;
+  make?: string | null;
+  model?: string | null;
+  description?: string | null;
   purchaseOrderId: string | null;
   purchaseDate: string | null;
   purchaseCost?: string | null;
   currentLocation: string | null;
   currentAssigneeEmployeeId: string | null;
+  itemDescription?: string | null;
+  linkedPoNumber?: string | null;
+  linkedPurchaseOrderType?: string | null;
+  linkedPurchaseOrderId?: string | null;
+  purchaseOrderConflict?: boolean;
   category?: { categoryId: string; categoryName: string };
 };
 
@@ -39,6 +49,7 @@ export type AssetListParams = {
   search?: string;
   status?: string;
   categoryId?: string;
+  assigneeEmployeeId?: string;
   sortBy?: string;
   sortDir?: "asc" | "desc";
 };
@@ -50,10 +61,15 @@ function cleanRegisterBody(input: RegisterAssetInput) {
   };
   if (input.categoryId) body.categoryId = input.categoryId;
   if (input.serialNumber) body.serialNumber = input.serialNumber;
+  if (input.subcategory) body.subcategory = input.subcategory;
+  if (input.itemType) body.itemType = input.itemType;
+  if (input.make) body.make = input.make;
+  if (input.model) body.model = input.model;
+  if (input.description?.trim()) body.description = input.description.trim();
   if (input.purchaseOrderId) body.purchaseOrderId = input.purchaseOrderId;
   if (input.purchaseOrderLineId) body.purchaseOrderLineId = input.purchaseOrderLineId;
   if (input.purchaseDate) body.purchaseDate = input.purchaseDate;
-  if (input.purchaseCost !== undefined) body.purchaseCost = input.purchaseCost;
+  if (input.purchaseCost !== undefined && input.purchaseCost !== "") body.purchaseCost = input.purchaseCost;
   if (input.currentLocation) body.currentLocation = input.currentLocation;
   return body;
 }
@@ -66,6 +82,7 @@ export function fetchAssets(params: AssetListParams) {
       search: params.search,
       status: params.status,
       categoryId: params.categoryId,
+      assigneeEmployeeId: params.assigneeEmployeeId,
       sortBy: params.sortBy,
       sortDir: params.sortDir,
     })}`,
@@ -89,11 +106,7 @@ export function registerAsset(input: RegisterAssetInput) {
 }
 
 export function updateAssetMetadata(id: string, input: UpdateAssetMetadataInput) {
-  const body: Record<string, unknown> = {};
-  if (input.assetName) body.assetName = input.assetName;
-  if (input.serialNumber !== undefined) body.serialNumber = input.serialNumber || null;
-  if (input.currentLocation !== undefined) body.currentLocation = input.currentLocation || null;
-  return apiPatch<Asset>(`/assets/${id}`, body);
+  return apiPatch<Asset>(`/assets/${id}`, inventoryEditBody(input));
 }
 
 export type ManualAssetStatus = "IN_STOCK" | "UNDER_MAINTENANCE" | "DISPOSED" | "WRITTEN_OFF";

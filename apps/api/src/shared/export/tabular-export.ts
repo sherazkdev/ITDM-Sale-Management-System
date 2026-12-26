@@ -16,13 +16,11 @@ export function parseExportFormat(raw: string): ExportFormat {
 
 export function csvFromRows(header: string[], rows: string[][]): string {
   const escape = (value: string): string => {
-    if (/^[=+\-@]/.test(value)) {
-      return `'${value}`;
+    const safeValue = /^[=+\-@]/.test(value) ? `'${value}` : value;
+    if (/[,"\r\n]/.test(safeValue)) {
+      return `"${safeValue.replace(/"/g, '""')}"`;
     }
-    if (value.includes(",") || value.includes('"') || value.includes("\n")) {
-      return `"${value.replace(/"/g, '""')}"`;
-    }
-    return value;
+    return safeValue;
   };
   const lines = [header.map(escape).join(",")];
   for (const row of rows) {

@@ -1,11 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Package, Plus } from "lucide-react";
+import { Package } from "lucide-react";
 
+import { ManagementActions } from "@/components/common/ManagementActions";
+import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { Pagination } from "@/components/common/Pagination";
@@ -57,7 +58,8 @@ export default function AssetsPage() {
   const sortParams = useMemo(() => {
     const defaultSort = inventoryView === "assets" ? "assetCode" : "stockCode";
     return {
-      sortBy: list.sortBy || defaultSort,
+      sortBy: inventoryView === "non_asset" && list.sortBy === "assetCode"
+        ? "stockCode" : list.sortBy || defaultSort,
       sortDir: list.sortDir,
     };
   }, [inventoryView, list.sortBy, list.sortDir]);
@@ -110,6 +112,16 @@ export default function AssetsPage() {
   const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
 
   const nonAssetRows = nonAssetQuery.data?.data ?? [];
+  const canManage = hasPermission(PermissionKeys.assetsManage);
+  const visibleFixedRows = inventoryView === "assets" ? rows : [];
+  const visibleStockRows = inventoryView === "non_asset" ? nonAssetRows : [];
+  const selection = useManagementSelection([
+    ...visibleFixedRows.map((row) => `asset-${row.assetId}`),
+    ...visibleStockRows.map((row) => `stock-${row.stockItemId}`),
+  ]);
+  const fixed = visibleFixedRows.find((row) => selection.ids.has(`asset-${row.assetId}`));
+  const stock = visibleStockRows.find((row) => selection.ids.has(`stock-${row.stockItemId}`));
+  const editHref = fixed ? `/assets/${fixed.assetId}?edit=1` : stock ? `/assets/non-asset/${stock.stockItemId}?edit=1` : undefined;
   const nonAssetTotal = nonAssetQuery.data?.meta.total ?? 0;
   const nonAssetTotalPages = Math.max(1, Math.ceil(nonAssetTotal / list.pageSize));
 
@@ -136,17 +148,21 @@ export default function AssetsPage() {
   const nonAssetColumns: Column<NonAssetStockItem>[] = [
     {
       key: "itemName",
-      header: "Item",
+      header: "Consumable / stock code",
       sortable: true,
       serverSortKey: "stockCode",
-      cell: (r) =>
-        nonAssetStockListCell({
-          stockCode: r.stockCode,
-          itemName: r.itemName,
-          href: `/assets/non-asset/${r.stockItemId}`,
-          quantityAvailable: Number(r.quantityAvailable ?? r.quantityOnHand),
-          unitOfMeasure: r.unitOfMeasure,
-        }),
+      cell: (r) => (
+        <div className="min-w-0 [&_.truncate]:whitespace-normal [&_.truncate]:[overflow-wrap:anywhere]">
+          {nonAssetStockListCell({
+            stockCode: r.stockCode,
+            itemName: r.itemName,
+            href: `/assets/non-asset/${r.stockItemId}`,
+          })}
+          <p className="mt-1 pl-6 text-xs tabular-nums text-muted-foreground">
+            Available: {r.quantityAvailable ?? r.quantityOnHand} {r.unitOfMeasure}
+          </p>
+        </div>
+      ),
     },
     {
       key: "location",
@@ -159,10 +175,14 @@ export default function AssetsPage() {
   const columns: Column<Asset>[] = [
     {
       key: "assetName",
-      header: "Asset",
+      header: "Fixed asset / asset code",
       sortable: true,
       serverSortKey: "assetCode",
-      cell: (a) => assetListCell(a),
+      cell: (a) => (
+        <div className="min-w-0 [&_.truncate]:whitespace-normal [&_.truncate]:[overflow-wrap:anywhere]">
+          {assetListCell(a)}
+        </div>
+      ),
     },
     {
       key: "assetStatus",
@@ -180,38 +200,34 @@ export default function AssetsPage() {
   return (
     <div className="page-stack">
       <PageHeader
-        title="Assets"
-        description="Serialized assets and non-asset quantity stock."
+        title="Inventory Details"
+        actionsAlignment="end"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {hasPermission(PermissionKeys.reportsRead) ? (
               <>
-                <ReportListExportMenu listKey="serialized-assets" buttonLabel="Export assets" />
+                <ReportListExportMenu listKey="serialized-assets" buttonLabel="Export fixed assets" />
                 <ReportListExportMenu listKey="inventory-combined" buttonLabel="Export inventory" />
               </>
             ) : null}
-            {hasPermission(PermissionKeys.assetsManage) ? (
-              <Button asChild size="md">
-                <Link href="/assets/new">
-                  <Plus className="h-4 w-4" />
-                  Stock entry
-                </Link>
-              </Button>
+            {canManage ? (
+              <ManagementActions entity="inventory item" create="/assets/new" selectedCount={selection.ids.size} edit={editHref} />
             ) : null}
           </div>
         }
       />
 
-      <div className="flex flex-wrap gap-2">
+      <div role="group" aria-label="Inventory category" className="flex flex-wrap gap-2">
         {(
           [
-            ["assets", "Serialized assets"],
-            ["non_asset", "Non-asset stock"],
+            ["assets", "Fixed assets"],
+            ["non_asset", "Consumables"],
           ] as const
         ).map(([view, label]) => (
           <Button
             key={view}
             type="button"
+            aria-pressed={inventoryView === view}
             size="sm"
             variant={inventoryView === view ? "default" : "outline"}
             className={cn(inventoryView === view && "bg-brand-gradient text-primary-foreground")}
@@ -270,7 +286,7 @@ export default function AssetsPage() {
       />
 
       {inventoryView === "assets" && isError ? (
-        <Card className="p-4 text-sm text-destructive">
+        <Card role="alert" className="p-4 text-sm text-destructive">
           {error instanceof ApiClientError ? error.message : "Failed to load assets."}{" "}
           <Button variant="link" className="h-auto p-0" onClick={() => refetch()}>
             Retry
@@ -279,8 +295,8 @@ export default function AssetsPage() {
       ) : null}
 
       {inventoryView === "non_asset" && nonAssetQuery.isError ? (
-        <Card className="p-4 text-sm text-destructive">
-          Failed to load non-asset stock.{" "}
+        <Card role="alert" className="p-4 text-sm text-destructive">
+          {nonAssetQuery.error instanceof ApiClientError ? nonAssetQuery.error.message : "Failed to load consumables."}{" "}
           <Button variant="link" className="h-auto p-0" onClick={() => nonAssetQuery.refetch()}>
             Retry
           </Button>
@@ -297,14 +313,15 @@ export default function AssetsPage() {
           onServerSortChange={list.onServerSortChange}
           data={rows}
           columns={columns}
-          getRowId={(a) => a.assetId}
+          selection={canManage ? selection : undefined}
+          getRowId={(a) => `asset-${a.assetId}`}
           loading={isLoading}
           onRowClick={(a) => router.push(`/assets/${a.assetId}`)}
           empty={
             <EmptyState
               icon={Package}
-              title="No assets found"
-              description="Adjust filters or register a new asset."
+              title={isError ? "Fixed assets unavailable" : "No fixed assets found"}
+              description={isError ? "Retry to load the register." : "Adjust the search or status filter."}
             />
           }
         />
@@ -331,13 +348,14 @@ export default function AssetsPage() {
           onServerSortChange={list.onServerSortChange}
           data={nonAssetRows}
           columns={nonAssetColumns}
-          getRowId={(r) => r.stockItemId}
+          selection={canManage ? selection : undefined}
+          getRowId={(r) => `stock-${r.stockItemId}`}
           loading={nonAssetQuery.isLoading}
           empty={
             <EmptyState
               icon={Package}
-              title="No non-asset stock"
-              description="Record quantity-based items from Stock entry."
+              title={nonAssetQuery.isError ? "Consumables unavailable" : "No consumables found"}
+              description={nonAssetQuery.isError ? "Retry to load the register." : "Adjust the search or add a stock item."}
             />
           }
         />

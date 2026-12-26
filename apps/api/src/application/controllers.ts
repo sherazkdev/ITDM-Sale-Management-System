@@ -136,7 +136,7 @@ export function createApplicationControllers(
   const assetController = new AssetController(assetService);
 
   const contractRepository = new ContractRepository(prisma);
-  const contractService = new ContractService(contractRepository, audit);
+  const contractService = new ContractService(contractRepository, audit, prisma);
   const contractController = new ContractController(contractService);
 
   const purchaseOrderRepository = new PurchaseOrderRepository(prisma);

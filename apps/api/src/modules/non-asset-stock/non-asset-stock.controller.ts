@@ -16,9 +16,18 @@ import {
   updateNonAssetStockItemSchema,
 } from "./non-asset-stock.schema.js";
 import type { NonAssetStockService } from "./non-asset-stock.service.js";
+import { canViewAssetPurchaseCosts } from "../../shared/auth/finance-access.js";
 
 type CreateBody = z.infer<typeof createNonAssetStockItemSchema>;
 type UpdateBody = z.infer<typeof updateNonAssetStockItemSchema>;
+
+function canViewCost(req: Request, purchaseCost?: CreateBody["purchaseCost"]) {
+  const allowed = req.principal ? canViewAssetPurchaseCosts(req.principal.permissions) : false;
+  if (!allowed && purchaseCost !== undefined) {
+    throw new AppError(ErrorCodes.FORBIDDEN, "Missing permission to record asset purchase cost", 403);
+  }
+  return allowed;
+}
 
 function parseId(raw: string): bigint {
   if (!/^\d+$/.test(raw)) {
@@ -32,20 +41,15 @@ export class NonAssetStockController {
 
   create = asyncHandler(async (req: Request, res: Response) => {
     const body = req.body as CreateBody;
+    const includeFinancials = canViewCost(req, body.purchaseCost);
     const item = await this.service.register(
       {
-        stockCode: body.stockCode,
-        itemName: body.itemName,
-        itemType: body.itemType,
+        ...body,
         categoryId: body.categoryId ? BigInt(body.categoryId) : undefined,
-        quantityOnHand: body.quantityOnHand,
-        unitOfMeasure: body.unitOfMeasure,
         purchaseOrderId: body.purchaseOrderId ? BigInt(body.purchaseOrderId) : undefined,
-        stockReceivedDate: body.stockReceivedDate,
-        currentLocation: body.currentLocation,
-        notes: body.notes,
       },
       { actorUserId: req.principal?.userId, requestId: getRequestId(req) },
+      includeFinancials,
     );
     sendSuccess(res, toPublicJson(item), { requestId: getRequestId(req) }, 201);
   });
@@ -58,7 +62,11 @@ export class NonAssetStockController {
         search: q.search,
         categoryId: q.categoryId ? BigInt(q.categoryId) : undefined,
         unitOfMeasure: q.unitOfMeasure,
+        outstandingForEmployeeId: q.outstandingForEmployeeId
+          ? BigInt(q.outstandingForEmployeeId)
+          : undefined,
       },
+      canViewCost(req),
     );
     sendSuccess(res, toPublicJson(result.items), {
       requestId: getRequestId(req),
@@ -67,21 +75,17 @@ export class NonAssetStockController {
   });
 
   getById = asyncHandler(async (req: Request, res: Response) => {
-    const item = await this.service.getById(parseId(String(req.params.id)));
+    const item = await this.service.getById(parseId(String(req.params.id)), canViewCost(req));
     sendSuccess(res, toPublicJson(item), { requestId: getRequestId(req) });
   });
 
   update = asyncHandler(async (req: Request, res: Response) => {
     const body = req.body as UpdateBody;
-    const item = await this.service.updateMetadata(parseId(String(req.params.id)), {
-      itemName: body.itemName,
-      itemType: body.itemType,
-      currentLocation: body.currentLocation,
-      notes: body.notes,
-    }, {
+    const includeFinancials = canViewCost(req, body.purchaseCost);
+    const item = await this.service.updateMetadata(parseId(String(req.params.id)), body, {
       actorUserId: req.principal?.userId,
       requestId: getRequestId(req),
-    });
+    }, includeFinancials);
     sendSuccess(res, toPublicJson(item), { requestId: getRequestId(req) });
   });
 
@@ -99,6 +103,14 @@ export class NonAssetStockController {
     });
   });
 
+  getMovement = asyncHandler(async (req: Request, res: Response) => {
+    const result = await this.service.movementsService.getMovement(
+      parseId(String(req.params.id)),
+      parseId(String(req.params.movementId)),
+    );
+    sendSuccess(res, toPublicJson(result), { requestId: getRequestId(req) });
+  });
+
   issue = asyncHandler(async (req: Request, res: Response) => {
     const id = parseId(String(req.params.id));
     const body = nonAssetStockMovementBodySchema.parse(req.body);
@@ -109,6 +121,8 @@ export class NonAssetStockController {
         employeeId: body.employeeId ? BigInt(body.employeeId) : undefined,
         department: body.department,
         referenceReason: body.referenceReason,
+        location: body.location,
+        conditionNotes: body.conditionNotes,
         idempotencyKey: body.idempotencyKey,
       },
       { actorUserId: req.principal?.userId, requestId: getRequestId(req) },
@@ -126,6 +140,8 @@ export class NonAssetStockController {
         employeeId: body.employeeId ? BigInt(body.employeeId) : undefined,
         department: body.department,
         referenceReason: body.referenceReason,
+        location: body.location,
+        conditionNotes: body.conditionNotes,
         idempotencyKey: body.idempotencyKey,
       },
       { actorUserId: req.principal?.userId, requestId: getRequestId(req) },

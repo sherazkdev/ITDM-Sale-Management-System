@@ -1,12 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Users } from "lucide-react";
+import { Users } from "lucide-react";
 
 import { Pagination } from "@/components/common/Pagination";
+import { ManagementActions } from "@/components/common/ManagementActions";
+import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { DataTableToolbar } from "@/components/common/DataTableToolbar";
@@ -41,7 +42,7 @@ export default function EmployeesPage() {
     { value: "fullName", label: "Employee Name" },
     { value: "phone", label: "Phone / Contact Number" },
     { value: "email", label: "Email" },
-    { value: "employeeNumber", label: "Employee number" },
+    { value: "employeeNumber", label: "Employee ID" },
     ...(canReadPersonal ? [{ value: "cnicNumber", label: "CNIC" }] : []),
   ];
 
@@ -52,12 +53,15 @@ export default function EmployeesPage() {
   });
 
   const rows = data?.data ?? [];
+  const canManage = hasPermission(PermissionKeys.employeesWrite);
+  const selection = useManagementSelection(rows.map((row) => row.employeeId));
+  const selected = rows.find((row) => selection.ids.has(row.employeeId));
   const total = data?.meta.total ?? 0;
   const activeFilterChips: ActiveFilterChip[] = search.trim()
     ? [
         {
           id: "search",
-          label: `Search: ${search.trim()}`,
+          label: searchBy === "cnicNumber" ? "CNIC search" : "Employee search",
           onRemove: () => setSearch(""),
         },
       ]
@@ -66,8 +70,12 @@ export default function EmployeesPage() {
   const columns: Column<Employee>[] = [
     {
       key: "fullName",
-      header: "Employee",
-      cell: (employee) => employeeListCell(employee),
+      header: "Employee name / ID",
+      cell: (employee) => (
+        <div className="min-w-0 [&_.truncate]:whitespace-normal [&_.truncate]:[overflow-wrap:anywhere]">
+          {employeeListCell(employee)}
+        </div>
+      ),
     },
     {
       key: "department",
@@ -91,17 +99,14 @@ export default function EmployeesPage() {
   return (
     <div className="page-stack">
       <PageHeader
-        eyebrow="Directory"
         title="Employees"
-        description="Search by name, employee number, contact number or email. CNIC requires personal-data access."
+        description="Find employee records by name, ID, contact number or email."
+        actionsAlignment="end"
         actions={
-          hasPermission(PermissionKeys.employeesWrite) ? (
-            <Button asChild size="md">
-              <Link href="/employees/new">
-                <Plus className="h-4 w-4" />
-                Add employee
-              </Link>
-            </Button>
+          canManage ? (
+            <ManagementActions entity="employee" create="/employees/new"
+              selectedCount={selection.ids.size}
+              edit={selected ? `/employees/${selected.employeeId}?edit=1` : undefined} />
           ) : null
         }
       />
@@ -129,7 +134,7 @@ export default function EmployeesPage() {
       />
 
       {isError ? (
-        <Card className="border-destructive/30 p-4 text-sm text-destructive">
+        <Card role="alert" className="border-destructive/30 p-4 text-sm text-destructive">
           {error instanceof ApiClientError ? error.message : "Failed to search employees."}{" "}
           <Button variant="link" className="h-auto p-0" onClick={() => refetch()}>
             Retry
@@ -140,8 +145,9 @@ export default function EmployeesPage() {
       <SectionCard flush className="shadow-soft">
         <DataTableToolbar
           rangeLabel={
-            !debouncedSearch
-              ? "Search to view an employee"
+            !debouncedSearch ? "Search to view an employee"
+              : isLoading ? "Searching employees…"
+              : isError ? "Search unavailable"
               : `${total} match${total === 1 ? "" : "es"}`
           }
           trailing={
@@ -159,6 +165,7 @@ export default function EmployeesPage() {
           tableId="employees"
           data={rows}
           columns={columns}
+          selection={canManage ? selection : undefined}
           getRowId={(employee) => employee.employeeId}
           loading={isLoading}
           sortMode="off"
@@ -167,9 +174,9 @@ export default function EmployeesPage() {
           empty={
             <EmptyState
               icon={Users}
-              title={debouncedSearch ? "No employee found" : "Search the employee directory"}
+              title={isError ? "Employee results are unavailable" : debouncedSearch ? "No employee found" : "Search the employee directory"}
               description={
-                debouncedSearch
+                isError ? "Retry the search to load results." : debouncedSearch
                   ? "Check the identifier and search field, then try again."
                   : "Enter a name, identifier or contact detail."
               }

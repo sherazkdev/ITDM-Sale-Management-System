@@ -10,6 +10,32 @@ import {
 import { buildTabularPdf } from "../../shared/export/tabular-pdf.js";
 import { buildTabularXlsx } from "../../shared/export/tabular-xlsx.js";
 import { sanitizeAuditMetadataForExport } from "../../shared/export/audit-metadata-sanitize.js";
+import { assetInventoryRelations, withInventoryDetails } from "../assets/asset-inventory-details.js";
+import { inventoryIdentifierLabel } from "../../shared/domain/inventory-identifier.js";
+import { formatEmployeeCnic } from "../../shared/domain/employee-cnic.js";
+import { contractTiming } from "../../shared/domain/contract-dates.js";
+import { summarizeContractFinancials } from "../../shared/domain/contract-financials.js";
+import { contractRelations } from "../contracts/contract.repository.js";
+
+const inventoryDetailHeaders = [
+  "itemsType", "inventoryCategory", "subcategory", "makeBrand", "model",
+  "itemIdentifier", "description", "poNumber", "purchaseOrderConflict", "purchaseDate",
+];
+
+type ReportAsset = Prisma.AssetGetPayload<{ include: typeof assetInventoryRelations }> & {
+  category: { categoryName: string } | null;
+};
+
+function assetDetailCells(asset: ReportAsset, includeFinancials: boolean) {
+  const { linkedPoNumber, itemDescription, purchaseOrderConflict } = withInventoryDetails(asset);
+  return [
+    asset.itemType ?? "", "Fixed Asset", asset.category?.categoryName ?? "", asset.make ?? "",
+    asset.model ?? "", asset.serialNumber ?? "", itemDescription ?? "", linkedPoNumber ?? "",
+    purchaseOrderConflict ? "yes" : "", asset.purchaseDate?.toISOString().slice(0, 10) ?? "",
+    ...(includeFinancials ? [asset.purchaseCost?.toString() ?? ""] : []),
+    inventoryIdentifierLabel(asset.category?.categoryName),
+  ];
+}
 
 export class ReportService {
   constructor(
@@ -21,18 +47,19 @@ export class ReportService {
     return parseExportFormat(raw);
   }
 
-  async inventory(format: ExportFormat) {
+  async inventory(format: ExportFormat, includeFinancials = false) {
     const [assets, nonAssets] = await Promise.all([
       this.prisma.asset.findMany({
         include: {
           category: true,
+          ...assetInventoryRelations,
           currentAssignee: { select: { fullName: true } },
         },
         orderBy: { assetCode: "asc" },
         take: 5000,
       }),
       this.prisma.nonAssetStockItem.findMany({
-        include: { category: true },
+        include: { category: true, purchaseOrder: { select: { poNumber: true } } },
         orderBy: { stockCode: "asc" },
         take: 5000,
       }),
@@ -45,6 +72,9 @@ export class ReportService {
       "quantityOrStatus",
       "unitOrAssignee",
       "location",
+      ...inventoryDetailHeaders,
+      ...(includeFinancials ? ["itemValue"] : []),
+      "identifierType",
     ];
     const assetRows = assets.map((a) => [
       "ASSET",
@@ -54,6 +84,7 @@ export class ReportService {
       a.assetStatus,
       a.currentAssignee?.fullName ?? "",
       a.currentLocation ?? "",
+      ...assetDetailCells(a, includeFinancials),
     ]);
     const nonAssetRows = nonAssets.map((n) => [
       "NON_ASSET",
@@ -63,8 +94,20 @@ export class ReportService {
       String(n.quantityAvailable),
       n.unitOfMeasure,
       n.currentLocation ?? "",
+      n.itemType ?? "",
+      "Consumable Items",
+      n.category?.categoryName ?? "",
+      n.make ?? "",
+      n.model ?? "",
+      n.itemIdentifier ?? "",
+      n.notes ?? "",
+      n.purchaseOrder?.poNumber ?? "",
+      "",
+      n.purchaseDate?.toISOString().slice(0, 10) ?? "",
+      ...(includeFinancials ? [n.purchaseCost?.toString() ?? ""] : []),
+      inventoryIdentifierLabel(n.category?.categoryName),
     ]);
-    return this.formatTabular("inventory", header, [...assetRows, ...nonAssetRows], format);
+    return this.formatTabular("inventory", header, [...assetRows, ...nonAssetRows], format, true, true);
   }
 
   async nonAssetStockLedger(format: ExportFormat) {
@@ -78,8 +121,10 @@ export class ReportService {
                 employeeNumber: true,
                 fullName: true,
                 department: true,
+                designation: true,
               },
             },
+            performedByUser: { select: { displayName: true } },
           },
           orderBy: { createdAt: "asc" },
         },
@@ -103,6 +148,12 @@ export class ReportService {
       "employeeName",
       "department",
       "referenceReason",
+      "designation",
+      "itemDescription",
+      "location",
+      "conditionNotes",
+      "issuedBy",
+      "receivedBy",
     ];
 
     const rows: string[][] = [];
@@ -125,10 +176,18 @@ export class ReportService {
           "",
           "",
           "",
+          "",
+          item.notes ?? "",
+          item.currentLocation ?? "",
+          "",
+          "",
+          "",
         ]);
         continue;
       }
       for (const m of item.movements) {
+        const operator = m.performedByUser?.displayName ?? "";
+        const recipient = m.employee?.fullName ?? m.department ?? "";
         rows.push([
           item.stockCode,
           item.itemName,
@@ -144,30 +203,44 @@ export class ReportService {
           m.employee?.fullName ?? "",
           m.department ?? m.employee?.department ?? "",
           m.referenceReason ?? "",
+          m.employee?.designation ?? "",
+          item.notes ?? "",
+          m.location ?? item.currentLocation ?? "",
+          m.conditionNotes ?? "",
+          m.movementType === "ISSUE" ? operator : m.movementType === "RETURN" ? recipient : "",
+          m.movementType === "ISSUE" ? recipient : m.movementType === "RETURN" ? operator : "",
         ]);
       }
     }
     return this.formatTabular("non-asset-stock-ledger", header, rows, format);
   }
 
-  async assetRegister(format: ExportFormat) {
+  async assetRegister(format: ExportFormat, includeFinancials = false) {
     const assets = await this.prisma.asset.findMany({
       include: {
         category: true,
+        ...assetInventoryRelations,
         currentAssignee: { select: { fullName: true } },
       },
       orderBy: { assetCode: "asc" },
       take: 5000,
     });
-    const header = ["assetCode", "assetName", "status", "category", "assignee"];
+    const header = [
+      "assetCode", "assetName", "status", "category", "assignee", "location",
+      ...inventoryDetailHeaders,
+      ...(includeFinancials ? ["itemValue"] : []),
+      "identifierType",
+    ];
     const rows = assets.map((a) => [
       a.assetCode,
       a.assetName,
       a.assetStatus,
       a.category?.categoryName ?? "",
       a.currentAssignee?.fullName ?? "",
+      a.currentLocation ?? "",
+      ...assetDetailCells(a, includeFinancials),
     ]);
-    return this.formatTabular("asset-register", header, rows, format);
+    return this.formatTabular("asset-register", header, rows, format, true, true);
   }
 
   async budgetUtilization(financialYearId: bigint | undefined, format: ExportFormat) {
@@ -205,10 +278,26 @@ export class ReportService {
     return this.formatTabular("budget-utilization", header, rows, format);
   }
 
-  async purchaseOrders(format: ExportFormat, filters?: { status?: string; orderType?: string }) {
+  async purchaseOrders(format: ExportFormat, filters?: {
+    status?: string; orderType?: string; includeLines?: boolean; search?: string;
+  }) {
+    const search = filters?.includeLines ? filters.search : undefined;
     const pos = await this.prisma.purchaseOrder.findMany({
-      where: { ...(filters?.status ? { status: filters.status } : {}), ...(filters?.orderType ? { orderType: filters.orderType === "REVIEW" ? null : filters.orderType } : {}) },
-      include: { vendor: true },
+      where: {
+        ...(filters?.status ? { status: filters.status } : {}),
+        ...(filters?.orderType ? { orderType: filters.orderType === "REVIEW" ? null : filters.orderType } : {}),
+        ...(search ? {
+          OR: [
+            { poNumber: { contains: search, mode: "insensitive" } },
+            { vendor: { vendorName: { contains: search, mode: "insensitive" } } },
+          ],
+        } : {}),
+      },
+      include: {
+        vendor: true,
+        requisitioner: filters?.includeLines ? { select: { employeeNumber: true, fullName: true } } : false,
+        lines: filters?.includeLines ? { orderBy: { lineNumber: "asc" } } : false,
+      },
       orderBy: { poNumber: "asc" },
     });
     const header = ["poNumber", "vendor", "orderType", "status", "totalAmount", "currency", "validUntil"];
@@ -221,22 +310,68 @@ export class ReportService {
       p.currency,
       p.validUntil ? p.validUntil.toISOString().slice(0, 10) : "",
     ]);
+    if (filters?.includeLines) {
+      const detailHeader = [
+        ...header, "prNumber", "orderDate", "expenseType", "plant", "requisitioner",
+        "glAccountOrCostCenter", "orderNetwork", "approvedBy",
+        "lineNumber", "materialOrService", "description", "quantity", "unitOfMeasure", "unitPrice", "lineTotal",
+      ];
+      const detailRows = pos.flatMap((p, index) => {
+        const order = [
+          ...rows[index]!, p.prNumber ?? "", p.poDate.toISOString().slice(0, 10), p.expenseType ?? "",
+          p.plant ?? "", p.requisitioner ? `${p.requisitioner.fullName} (${p.requisitioner.employeeNumber})` : "",
+          p.glAccountOrCostCenter ?? "", p.orderNetwork ?? "", p.approvedBy ?? "",
+        ];
+        return p.lines.length ? p.lines.map((line) => [
+          ...order, String(line.lineNumber), line.lineType, line.description, line.quantity.toString(),
+          line.unitOfMeasure ?? "", line.unitPrice.toString(), line.lineSubtotal.toString(),
+        ]) : [[...order, "", "", "", "", "", "", ""]];
+      });
+      return this.formatTabular("purchase-order-lines", detailHeader, detailRows, format, true);
+    }
     return this.formatTabular("purchase-orders", header, rows, format);
   }
 
-  async contracts(format: ExportFormat) {
+  async contracts(format: ExportFormat, includeFinancials = false) {
     const contracts = await this.prisma.contract.findMany({
-      include: { vendor: true },
+      include: {
+        ...contractRelations,
+        purchaseOrders: {
+          ...(includeFinancials ? {} : { where: { purchaseOrderId: { in: [] } } }),
+          select: { invoices: { include: { payments: { select: { amount: true } } } } },
+        },
+      },
       orderBy: { contractNumber: "asc" },
     });
-    const header = ["contractNumber", "vendor", "expiryDate", "contractValue"];
-    const rows = contracts.map((c) => [
-      c.contractNumber,
-      c.vendor.vendorName,
-      c.expiryDate.toISOString().slice(0, 10),
-      c.contractValue ? String(c.contractValue) : "",
-    ]);
-    return this.formatTabular("contracts", header, rows, format);
+    const header = [
+      "contractNumber", "vendor", "expiryDate", "contractValue", "currency", "contractDate",
+      "durationDays", "remainingDays", "plant", "budgetHead", "accountAssignmentCategory", "departmentName", "endUserName",
+      ...(includeFinancials ? ["remainingValue", "totalPaidValue"] : []),
+    ];
+    const rows = contracts.map((c) => {
+      const timing = contractTiming(c.startDate, c.expiryDate);
+      const row = [
+        c.contractNumber, c.vendor.vendorName, c.expiryDate.toISOString().slice(0, 10),
+        c.contractValue?.toFixed(2) ?? "", c.currency ?? "", c.startDate.toISOString().slice(0, 10),
+        String(timing.durationDays), String(timing.remainingDays), c.plant ?? "", c.budgetHead ?? "",
+        c.accountAssignmentCategory ?? "", c.department?.departmentName ?? "", c.endUser?.fullName ?? "",
+      ];
+      if (includeFinancials) {
+        const summary = summarizeContractFinancials({
+          contractValue: c.contractValue, contractCurrency: c.currency,
+          invoices: c.purchaseOrders.flatMap((po) => po.invoices),
+        });
+        const paidByCurrency = summary.byCurrency.filter((bucket) => bucket.postedInvoiceCount > 0)
+          .map((bucket) => `${bucket.currency} ${bucket.paid}`).join(" / ");
+        row.push(
+          summary.mixedCurrency ? "Unavailable — mixed currencies"
+            : summary.remainingValue ?? "Unavailable",
+          summary.mixedCurrency || !summary.contractCurrency ? paidByCurrency || "Unavailable" : summary.paid ?? "",
+        );
+      }
+      return row;
+    });
+    return this.formatTabular("contracts", header, rows, format, true);
   }
 
   async invoices(
@@ -301,8 +436,14 @@ export class ReportService {
   async assetMovements(format: ExportFormat) {
     const lines = await this.prisma.assetMovementDocumentLine.findMany({
       include: {
-        document: { include: { employee: { select: { fullName: true } } } },
-        asset: true,
+        document: {
+          include: {
+            employee: { select: { employeeNumber: true, fullName: true, department: true, designation: true } },
+            processedByUser: { select: { displayName: true } },
+          },
+        },
+        asset: { include: assetInventoryRelations },
+        transaction: { select: { conditionNotes: true } },
       },
       orderBy: [{ document: { occurredAt: "desc" } }, { documentLineId: "asc" }],
       take: 10000,
@@ -315,16 +456,42 @@ export class ReportService {
       "receivingDepartment",
       "assetCode",
       "assetName",
+      "employeeNumber",
+      "department",
+      "designation",
+      "location",
+      "itemDescription",
+      "poNumber",
+      "purchaseOrderConflict",
+      "conditionNotes",
+      "issuedBy",
+      "receivedBy",
     ];
-    const rows: string[][] = lines.map((line) => [
-      line.document.documentType,
-      line.document.referenceNumber ?? "",
-      line.document.occurredAt.toISOString(),
-      line.document.employee?.fullName ?? "",
-      line.document.receivingDepartment ?? "",
-      line.asset.assetCode,
-      line.asset.assetName,
-    ]);
+    const rows: string[][] = lines.map(({ document, asset, transaction }) => {
+      const item = withInventoryDetails(asset);
+      const employee = document.employee;
+      const operator = document.processedByUser?.displayName ?? "";
+      const isReturn = document.documentType === "RETURN";
+      return [
+        document.documentType,
+        document.referenceNumber ?? "",
+        document.occurredAt.toISOString(),
+        employee?.fullName ?? "",
+        document.receivingDepartment ?? "",
+        item.assetCode,
+        item.assetName,
+        employee?.employeeNumber ?? "",
+        document.receivingDepartment ?? employee?.department ?? "",
+        employee?.designation ?? "",
+        document.location ?? item.currentLocation ?? "",
+        item.itemDescription ?? "",
+        item.linkedPoNumber ?? "",
+        item.purchaseOrderConflict ? "yes" : "",
+        transaction?.conditionNotes ?? "",
+        isReturn ? employee?.fullName ?? "" : operator,
+        isReturn ? operator : employee?.fullName ?? "",
+      ];
+    });
     return this.formatTabular("asset-movements", header, rows, format);
   }
 
@@ -482,6 +649,8 @@ export class ReportService {
       "officialPhone",
       "officialEmail",
       ...(filters?.includePersonalFields ? ["cnicNumber", "personalPhone", "personalEmail"] : []),
+      "positionPackage",
+      ...(filters?.includePersonalFields ? ["dateOfBirth", "gender", "address"] : []),
     ];
     const rows = employees.map((e) => [
       e.employeeNumber,
@@ -495,10 +664,14 @@ export class ReportService {
       e.officialPhone ?? "",
       e.officialEmail ?? "",
       ...(filters?.includePersonalFields
-        ? [e.cnicNumber ?? "", e.personalPhone ?? "", e.personalEmail ?? ""]
+        ? [e.cnicNumber ? formatEmployeeCnic(e.cnicNumber) : "", e.personalPhone ?? "", e.personalEmail ?? ""]
+        : []),
+      e.positionPackage ?? "",
+      ...(filters?.includePersonalFields
+        ? [e.dateOfBirth?.toISOString().slice(0, 10) ?? "", e.gender ?? "", e.address ?? ""]
         : []),
     ]);
-    return this.formatTabular("employees", header, rows, format);
+    return this.formatTabular("employees", header, rows, format, true);
   }
 
   private async formatTabular(
@@ -506,6 +679,8 @@ export class ReportService {
     header: string[],
     rows: string[][],
     format: ExportFormat,
+    widePage = false,
+    paginateLongRows = false,
   ) {
     if (format === "json") {
       return {
@@ -522,7 +697,9 @@ export class ReportService {
     if (format === "pdf") {
       return {
         contentType: "application/pdf",
-        body: await buildTabularPdf({ title, header, rows }),
+        body: await buildTabularPdf({
+          title, header, rows, widePage, paginateLongRows, wideColumn: { header: "identifierType", minimumWidth: 64 },
+        }),
         disclaimer: NON_OFFICIAL_DISCLAIMER,
       };
     }

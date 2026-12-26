@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Landmark, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Landmark, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
@@ -41,9 +41,11 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
 import {
   addPurchaseOrderLine,
+  deletePurchaseOrder,
   fetchPurchaseOrder,
   removePurchaseOrderLine,
   updatePurchaseOrderDraft,
+  updatePurchaseOrderLine,
   type PurchaseOrderLine,
 } from "@/lib/api/purchase-orders";
 import {
@@ -51,8 +53,8 @@ import {
   type PurchaseOrderLineInput,
 } from "@/lib/validators/purchase-order";
 import { ApiClientError } from "@/lib/api/client";
-import { formatCurrency, formatDateOnly } from "@/lib/utils";
-import { orderTypeDisplay } from "@/lib/domain/po-classification";
+import { formatDateOnly } from "@/lib/utils";
+import { formatOrderCents, orderAmountCents, orderTypeDisplay } from "@/lib/domain/po-classification";
 import {
   D03_POLICY_MESSAGE,
   PO_STATUS_LABELS,
@@ -62,6 +64,7 @@ import {
   isPoComposableStatus,
   poStatusToPill,
 } from "@/lib/domain/purchase-order-ui";
+import { orderReferenceFields } from "./OrderFormDetails";
 
 function WorkflowActionButton({
   label,
@@ -97,11 +100,14 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
   const orderLabel = orderType === "LVO" ? "Low Value Orders" : "Purchase orders";
   const params = useParams();
   const id = String(params.id ?? "");
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const canManage = hasPermission(PermissionKeys.purchaseOrdersManage);
 
   const [lineOpen, setLineOpen] = useState(false);
+  const [editingLine, setEditingLine] = useState<PurchaseOrderLine>();
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [removeLineId, setRemoveLineId] = useState<string | null>(null);
   const [fxOpen, setFxOpen] = useState(false);
   const [fxRate, setFxRate] = useState("");
@@ -116,12 +122,13 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
   });
 
   const isComposable = isPoComposableStatus(po?.status);
+  const nextLineNumber = Math.max(0, ...(po?.lines ?? []).map((line) => line.lineNumber)) + 1;
   const workflowTooltip = D03_POLICY_MESSAGE;
 
   const lineForm = useForm<PurchaseOrderLineInput>({
     resolver: zodResolver(purchaseOrderLineSchema),
     defaultValues: {
-      lineNumber: (po?.lines?.length ?? 0) + 1,
+      lineNumber: nextLineNumber,
       description: "",
       lineType: "goods",
       quantity: 1,
@@ -134,22 +141,31 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
     void queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
   };
 
-  const addLineMutation = useMutation({
-    mutationFn: (input: PurchaseOrderLineInput) => addPurchaseOrderLine(id, input),
-    onSuccess: () => {
-      toast.success("Line added");
+  const saveLineMutation = useMutation({
+    mutationFn: ({ lineNumber, ...fields }: PurchaseOrderLineInput) => editingLine
+      ? updatePurchaseOrderLine(id, editingLine.purchaseOrderLineId, fields)
+      : addPurchaseOrderLine(id, { lineNumber, ...fields }),
+    onSuccess: (updated) => {
+      toast.success(editingLine ? "Line updated" : "Line added");
+      queryClient.setQueryData(["purchase-order", id], updated);
       invalidatePo();
       setLineOpen(false);
-      lineForm.reset({
-        lineNumber: (po?.lines?.length ?? 0) + 2,
-        description: "",
-        lineType: "goods",
-        quantity: 1,
-        unitPrice: 0,
-      });
     },
     onError: (err) => {
-      toast.error(err instanceof ApiClientError ? err.message : "Failed to add line");
+      toast.error(err instanceof ApiClientError ? err.message : "Failed to save line");
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deletePurchaseOrder(id),
+    onSuccess: () => {
+      toast.success("Order deleted");
+      void queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
+      router.replace(basePath);
+    },
+    onError: (err) => {
+      setDeleteOpen(false);
+      toast.error(err instanceof ApiClientError ? err.message : "Failed to delete order");
     },
   });
 
@@ -197,27 +213,27 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
     },
     {
       key: "lineType",
-      header: "Type",
+      header: "Material/Service",
       hideOnMobile: true,
       cell: (line) => line.lineType,
     },
     {
       key: "quantity",
       header: "Qty",
-      cell: (line) => `${Number(line.quantity)}${line.unitOfMeasure ? ` ${line.unitOfMeasure}` : ""}`,
+      cell: (line) => `${line.quantity}${line.unitOfMeasure ? ` ${line.unitOfMeasure}` : ""}`,
     },
     {
       key: "unitPrice",
       header: "Unit price",
       hideOnMobile: true,
       cell: (line) =>
-        po ? formatCurrency(Number(line.unitPrice), po.currency) : Number(line.unitPrice),
+        po ? formatOrderCents(orderAmountCents(line.unitPrice), po.currency) : line.unitPrice,
     },
     {
       key: "lineSubtotal",
       header: "Subtotal",
       cell: (line) =>
-        po ? formatCurrency(Number(line.lineSubtotal), po.currency) : Number(line.lineSubtotal),
+        po ? formatOrderCents(orderAmountCents(line.lineSubtotal), po.currency) : line.lineSubtotal,
     },
     ...(canManage && isComposable
       ? [
@@ -225,6 +241,20 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
             key: "actions",
             header: "",
             cell: (line: PurchaseOrderLine) => (
+              <div className="flex gap-1">
+              <Button type="button" variant="ghost" size="sm" aria-label={`Edit line ${line.lineNumber}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setEditingLine(line);
+                  lineForm.reset({
+                    lineNumber: line.lineNumber, description: line.description, lineType: line.lineType,
+                    unitOfMeasure: line.unitOfMeasure ?? "", quantity: line.quantity, unitPrice: line.unitPrice,
+                  });
+                  saveLineMutation.reset();
+                  setLineOpen(true);
+                }}>
+                <Pencil className="h-4 w-4" />
+              </Button>
               <Button
                 type="button"
                 variant="ghost"
@@ -237,6 +267,7 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
               >
                 <Trash2 className="h-4 w-4 text-destructive" />
               </Button>
+              </div>
             ),
           } satisfies Column<PurchaseOrderLine>,
         ]
@@ -283,6 +314,9 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
           actions={
             <div className="flex flex-wrap gap-2">
               {canManage && isComposable ? <Button asChild variant="outline"><Link href={`${basePath}/${id}/edit`}>Edit</Link></Button> : null}
+              {canManage && isComposable && po.orderType ? (
+                <Button variant="outline" onClick={() => setDeleteOpen(true)}>Delete order</Button>
+              ) : null}
               <Button variant="outline" size="md" asChild>
                 <Link href={basePath}>
                   <ArrowLeft className="h-4 w-4" />
@@ -340,14 +374,14 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
               >
                 {po.orderType
                   ? orderTypeDisplay(po.orderType)
-                  : orderTypeDisplay(null, po.currency !== "USD" && Number(po.totalAmount) > 0 ? "FX_REQUIRED" : "NO_LINES")}
+                  : orderTypeDisplay(null, po.currency !== "USD" && orderAmountCents(po.totalAmount) > 0n ? "FX_REQUIRED" : "NO_LINES")}
               </span>
               <span className="text-sm font-semibold tabular">
-                {formatCurrency(Number(po.totalAmount), po.currency)}
+                {formatOrderCents(orderAmountCents(po.totalAmount), po.currency)}
               </span>
               {po.currency !== "USD" && po.usdEquivalentAmount ? (
                 <span className="text-xs text-muted-foreground tabular">
-                  ≈ {formatCurrency(Number(po.usdEquivalentAmount), "USD")}
+                  ≈ {formatOrderCents(orderAmountCents(po.usdEquivalentAmount), "USD")}
                 </span>
               ) : null}
             </div>
@@ -358,7 +392,15 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
           aside={
             <SectionCard title="Header">
               <dl className="flex flex-col gap-3">
-                <DetailField label="PO date" value={formatDateOnly(po.poDate)} />
+                <DetailField label="Order Date" value={formatDateOnly(po.poDate)} />
+                <DetailField label="OPEX/CAPEX" value={po.expenseType ?? "—"} />
+                <DetailField label="Plant" value={po.plant ?? "—"} />
+                <DetailField label="Currency" value={po.currency} />
+                <DetailField label="Requisitioner" value={po.requisitioner
+                  ? `${po.requisitioner.fullName} (${po.requisitioner.employeeNumber})` : "—"} />
+                {orderReferenceFields.map(({ name, label }) => (
+                  <DetailField key={name} label={label} value={po[name] || "—"} />
+                ))}
                 <DetailField label="Valid until" value={formatDateOnly(po.validUntil)} />
                 <DetailField
                   label="Contract"
@@ -439,8 +481,10 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
                 <Button
                   size="sm"
                   onClick={() => {
+                    setEditingLine(undefined);
+                    saveLineMutation.reset();
                     lineForm.reset({
-                      lineNumber: (po.lines?.length ?? 0) + 1,
+                      lineNumber: nextLineNumber,
                       description: "",
                       lineType: "goods",
                       quantity: 1,
@@ -471,10 +515,10 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
         <Dialog open={lineOpen} onOpenChange={setLineOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Add line</DialogTitle>
+              <DialogTitle>{editingLine ? "Edit line" : "Add line"}</DialogTitle>
             </DialogHeader>
             <form
-              onSubmit={lineForm.handleSubmit((values) => addLineMutation.mutate(values))}
+              onSubmit={lineForm.handleSubmit((values) => saveLineMutation.mutate(values))}
               className="flex flex-col gap-4"
               noValidate
             >
@@ -485,6 +529,7 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
                     id="lineNumber"
                     type="number"
                     min={1}
+                    readOnly={!!editingLine}
                     error={!!lineForm.formState.errors.lineNumber}
                     {...lineForm.register("lineNumber")}
                   />
@@ -495,7 +540,7 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
                   ) : null}
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="lineType">Line type</Label>
+                  <Label htmlFor="lineType">Material/Service</Label>
                   <Input id="lineType" {...lineForm.register("lineType")} />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -554,13 +599,18 @@ export default function OrderDetail({ orderType = "PO" }: { orderType?: "PO" | "
                 <Button type="button" variant="outline" onClick={() => setLineOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" loading={addLineMutation.isPending}>
-                  Add line
+                <Button type="submit" loading={saveLineMutation.isPending}>
+                  {editingLine ? "Save line" : "Add line"}
                 </Button>
               </DialogFooter>
             </form>
           </DialogContent>
         </Dialog>
+
+        <ConfirmDialog open={deleteOpen} onOpenChange={setDeleteOpen} title="Delete order?"
+          description={`Delete ${po.poNumber} and its lines. Orders with linked records cannot be deleted.`}
+          confirmLabel="Delete order" loading={deleteMutation.isPending} destructive
+          onConfirm={() => deleteMutation.mutate()} />
 
         <Dialog open={fxOpen} onOpenChange={setFxOpen}>
           <DialogContent>

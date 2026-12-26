@@ -1,18 +1,19 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { PaginationQuery } from "../../shared/http/pagination.schema.js";
 import { resolveListOrderBy } from "../../shared/http/list-sort.js";
+import { assetInventoryRelations } from "./asset-inventory-details.js";
 
 export class AssetRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  create(data: Prisma.AssetCreateInput) {
-    return this.prisma.asset.create({ data });
+  create(data: Prisma.AssetCreateInput, client: Prisma.TransactionClient = this.prisma) {
+    return client.asset.create({ data });
   }
 
   findById(assetId: bigint) {
     return this.prisma.asset.findUnique({
       where: { assetId },
-      include: { category: true },
+      include: { category: true, ...assetInventoryRelations },
     });
   }
 
@@ -20,8 +21,8 @@ export class AssetRepository {
     return this.prisma.asset.findUnique({ where: { assetCode } });
   }
 
-  updateMetadata(assetId: bigint, data: Prisma.AssetUpdateInput) {
-    return this.prisma.asset.update({ where: { assetId }, data });
+  updateMetadata(assetId: bigint, data: Prisma.AssetUpdateInput, client: Prisma.TransactionClient = this.prisma) {
+    return client.asset.update({ where: { assetId }, data });
   }
 
   /** Conditional update: only an IN_STOCK row is retired (closes the check-then-update race). */
@@ -53,10 +54,18 @@ export class AssetRepository {
     });
   }
 
-  async list(query: PaginationQuery, filters: { search?: string; categoryId?: bigint; status?: string }) {
+  async list(query: PaginationQuery, filters: {
+    search?: string;
+    categoryId?: bigint;
+    status?: string;
+    assigneeEmployeeId?: bigint;
+  }) {
     const where = {
       ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
       ...(filters.status ? { assetStatus: filters.status } : {}),
+      ...(filters.assigneeEmployeeId !== undefined
+        ? { currentAssigneeEmployeeId: filters.assigneeEmployeeId }
+        : {}),
       ...(filters.search
         ? {
             OR: [
@@ -77,7 +86,7 @@ export class AssetRepository {
           query,
           { assetCode: "asc" },
         ),
-        include: { category: true },
+        include: { category: true, ...assetInventoryRelations },
       }),
       this.prisma.asset.count({ where }),
     ]);

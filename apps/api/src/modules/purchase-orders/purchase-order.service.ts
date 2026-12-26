@@ -9,14 +9,15 @@ import type { PaginationQuery } from "../../shared/http/pagination.schema.js";
 import type { PrismaClient } from "@prisma/client";
 import type { PurchaseOrderRepository } from "./purchase-order.repository.js";
 import { classifyOrder } from "../../shared/domain/po-classification.js";
+import { normalizeCurrency } from "../../shared/money/fx-conversion.js";
 
 export type PurchaseOrderLineInput = {
   lineNumber: number;
   description: string;
   lineType: string;
   unitOfMeasure?: string;
-  quantity: number;
-  unitPrice: number;
+  quantity: string | number;
+  unitPrice: string | number;
 };
 
 export type PurchaseOrderHeaderExtras = {
@@ -31,6 +32,13 @@ export type PurchaseOrderHeaderExtras = {
   fxRateToUsd?: number | null;
   fxRateDate?: string | null;
   fxRateSource?: string | null;
+  expenseType?: "OPEX" | "CAPEX" | null;
+  plant?: "P001" | "P002" | null;
+  prNumber?: string | null;
+  requisitionerId?: bigint | null;
+  approvedBy?: string | null;
+  glAccountOrCostCenter?: string | null;
+  orderNetwork?: string | null;
 };
 
 function optionalDate(value: string | null | undefined): Date | null | undefined {
@@ -55,6 +63,10 @@ function headerExtrasData(input: PurchaseOrderHeaderExtras) {
     "incoterms",
     "termsNotes",
     "fxRateSource",
+    "prNumber",
+    "approvedBy",
+    "glAccountOrCostCenter",
+    "orderNetwork",
   ] as const;
   for (const key of texts) {
     const v = optionalText(input[key]);
@@ -66,6 +78,13 @@ function headerExtrasData(input: PurchaseOrderHeaderExtras) {
   if (fd !== undefined) data.fxRateDate = fd;
   if (input.fxRateToUsd !== undefined) {
     data.fxRateToUsd = input.fxRateToUsd === null ? null : toDecimal(input.fxRateToUsd);
+  }
+  if (input.expenseType !== undefined) data.expenseType = input.expenseType;
+  if (input.plant !== undefined) data.plant = input.plant;
+  if (input.requisitionerId !== undefined) {
+    data.requisitioner = input.requisitionerId === null
+      ? { disconnect: true }
+      : { connect: { employeeId: input.requisitionerId } };
   }
   return data;
 }
@@ -90,6 +109,13 @@ function parseDateOnly(value: string): Date {
   return new Date(`${value}T00:00:00.000Z`);
 }
 
+function checkedTotal(amount: Prisma.Decimal) {
+  if (amount.toDecimalPlaces(2).gte("10000000000000000")) {
+    throw new AppError(ErrorCodes.VALIDATION_ERROR, "Order or line total exceeds the supported amount", 422);
+  }
+  return amount;
+}
+
 export class PurchaseOrderService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -97,11 +123,11 @@ export class PurchaseOrderService {
     private readonly audit: AuditService,
   ) {}
 
-  private async assertVendorContractMatch(vendorId: bigint, contractId?: bigint | null) {
+  private async assertVendorContractMatch(tx: Prisma.TransactionClient, vendorId: bigint, contractId?: bigint | null) {
     if (!contractId) {
       return;
     }
-    const contract = await this.prisma.contract.findUnique({ where: { contractId } });
+    const contract = await tx.contract.findUnique({ where: { contractId } });
     if (!contract) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, "Contract not found", 422);
     }
@@ -114,10 +140,10 @@ export class PurchaseOrderService {
     }
   }
 
-  /** Recomputes the header total from saved lines and re-derives LVO/PO classification. */
+  /** Recomputes the header total and reporting USD equivalent from saved lines. */
   private async recomputeHeaderTotal(tx: Prisma.TransactionClient, purchaseOrderId: bigint) {
     const agg = await this.repository.sumLineSubtotals(tx, purchaseOrderId);
-    const total = agg._sum.lineSubtotal ?? new Prisma.Decimal(0);
+    const total = checkedTotal(agg._sum.lineSubtotal ?? new Prisma.Decimal(0));
     const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { purchaseOrderId } });
     const classification = classifyOrder({
       totalAmount: total,
@@ -129,14 +155,56 @@ export class PurchaseOrderService {
       data: {
         totalAmount: total,
         // Preserve the explicit or historical type when amounts/FX change.
-        usdEquivalentAmount: classification.usdEquivalentAmount,
+        usdEquivalentAmount: classification.usdEquivalentAmount && checkedTotal(classification.usdEquivalentAmount),
       },
     });
     return total;
   }
 
-  private async postedInvoiceCount(tx: Prisma.TransactionClient | PrismaClient, purchaseOrderId: bigint) {
-    return tx.invoice.count({ where: { purchaseOrderId, postedAt: { not: null } } });
+  private async assertRequisitioner(tx: Prisma.TransactionClient, employeeId?: bigint | null) {
+    if (employeeId === undefined || employeeId === null) return;
+    const active = await tx.$queryRaw`SELECT 1 FROM employees WHERE employee_id = ${employeeId} AND is_active FOR SHARE`;
+    if (!(active as unknown[]).length) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, "Select an active requisitioner", 422);
+    }
+  }
+
+  private async lockOrder(tx: Prisma.TransactionClient, purchaseOrderId: bigint) {
+    const locked = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM purchase_orders WHERE purchase_order_id = ${purchaseOrderId} FOR UPDATE
+    `;
+    if (!locked.length) throw new AppError(ErrorCodes.NOT_FOUND, "Purchase order not found", 404);
+    return tx.purchaseOrder.findUniqueOrThrow({ where: { purchaseOrderId } });
+  }
+
+  private async assertUnused(tx: Prisma.TransactionClient, purchaseOrderId: bigint, operation: string) {
+    // Lock lines too: a fixed asset may reference a line without linking the header.
+    await tx.$queryRaw`
+      SELECT 1 FROM purchase_order_lines WHERE purchase_order_id = ${purchaseOrderId} FOR UPDATE
+    `;
+    const where = { purchaseOrderId };
+    const [invoices, budget, assets, stock, licences, maintenance, schedules, documents] = await Promise.all([
+      tx.invoice.count({ where }),
+      tx.budgetTransaction.count({ where }),
+      tx.asset.count({ where: { OR: [where, { purchaseOrderLine: where }] } }),
+      tx.nonAssetStockItem.count({ where }),
+      tx.softwareLicense.count({ where }),
+      tx.maintenanceRecord.count({ where }),
+      tx.maintenanceSchedule.count({ where }),
+      tx.$queryRaw<unknown[]>`
+        SELECT 1 FROM document_links
+        WHERE owner_type = 'purchase_order' AND ltrim(owner_id, '0') = ${String(purchaseOrderId)}
+        LIMIT 1
+      `,
+    ]);
+    const linked = [
+      invoices && "invoices", budget && "budget transactions", assets && "fixed assets",
+      stock && "consumable stock", licences && "software licences",
+      (maintenance || schedules) && "maintenance", documents.length && "documents",
+    ].filter(Boolean);
+    if (linked.length) {
+      throw new AppError(ErrorCodes.CONFLICT, `Cannot ${operation} an order linked to ${linked.join(", ")}`, 409);
+    }
   }
 
   async createDraft(
@@ -155,7 +223,6 @@ export class PurchaseOrderService {
     if (input.orderType !== "PO" && input.orderType !== "LVO") {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, "Select Purchase Order or Low Value Order", 422);
     }
-    await this.assertVendorContractMatch(input.vendorId, input.contractId);
     assertFxDocumented(input);
     const lineNumbers = new Set<number>();
     for (const line of input.lines ?? []) {
@@ -167,6 +234,8 @@ export class PurchaseOrderService {
     try {
       // Header + lines + classification in ONE transaction, so the order is never classified from a $0 header.
       const created = await runInTransaction(this.prisma, async (tx) => {
+        await this.assertVendorContractMatch(tx, input.vendorId, input.contractId);
+        await this.assertRequisitioner(tx, input.requisitionerId);
         const header = await tx.purchaseOrder.create({
           data: {
             orderType: input.orderType,
@@ -176,10 +245,10 @@ export class PurchaseOrderService {
             poDate: parseDateOnly(input.poDate),
             validUntil: input.validUntil ? parseDateOnly(input.validUntil) : undefined,
             totalAmount: new Prisma.Decimal(0),
-            currency: input.currency.toUpperCase(),
+            currency: normalizeCurrency(input.currency),
             // Stored value kept for compatibility: means "recorded in ITDMS; approved externally in SAP".
             status: PurchaseOrderStatus.approved,
-            ...headerExtrasData(input),
+            ...headerExtrasData({ ...input, requisitionerId: input.requisitionerId ?? undefined }),
           },
         });
         for (const line of input.lines ?? []) {
@@ -192,28 +261,27 @@ export class PurchaseOrderService {
               unitOfMeasure: line.unitOfMeasure?.trim() || null,
               quantity: toDecimal(line.quantity),
               unitPrice: toDecimal(line.unitPrice),
-              lineSubtotal: lineSubtotal(line.quantity, line.unitPrice),
+              lineSubtotal: checkedTotal(lineSubtotal(line.quantity, line.unitPrice)),
             },
           });
         }
         await this.recomputeHeaderTotal(tx, header.purchaseOrderId);
+        await this.audit.record({
+          actorUserId: auditContext.actorUserId,
+          action: "purchase_order.create",
+          targetType: "purchase_order",
+          targetId: String(header.purchaseOrderId),
+          result: "success",
+          requestId: auditContext.requestId,
+          metadata: {
+            approval: "external (SAP/manual) — no in-app approval",
+            lineCount: input.lines?.length ?? 0,
+            orderType: header.orderType,
+          },
+        }, tx);
         return header;
       });
-      const po = await this.getById(created.purchaseOrderId);
-      await this.audit.record({
-        actorUserId: auditContext.actorUserId,
-        action: "purchase_order.create",
-        targetType: "purchase_order",
-        targetId: String(po.purchaseOrderId),
-        result: "success",
-        requestId: auditContext.requestId,
-        metadata: {
-          approval: "external (SAP/manual) — no in-app approval",
-          lineCount: po.lines.length,
-          orderType: po.orderType,
-        },
-      });
-      return po;
+      return this.getById(created.purchaseOrderId);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
         throw new AppError(ErrorCodes.CONFLICT, "PO number already exists", 409);
@@ -239,57 +307,59 @@ export class PurchaseOrderService {
     input: {
       poDate?: string;
       currency?: string;
+      vendorId?: bigint;
       contractId?: bigint | null;
       validUntil?: string | null;
     } & PurchaseOrderHeaderExtras,
     auditContext: { actorUserId?: bigint; requestId?: string },
   ) {
-    const po = await this.getById(purchaseOrderId);
-    if (!isPoComposable(po.status)) {
-      throw new AppError(ErrorCodes.CONFLICT, "Only composable purchase orders can be edited", 409);
-    }
     assertFxDocumented(input);
-    if (input.currency && input.currency.toUpperCase() !== po.currency) {
-      const invoices = await this.prisma.invoice.count({ where: { purchaseOrderId } });
-      if (invoices > 0) {
-        throw new AppError(
-          ErrorCodes.CONFLICT,
-          "Currency cannot change after invoices exist for this purchase order",
-          409,
-        );
+    await runInTransaction(this.prisma, async (tx) => {
+      const po = await this.lockOrder(tx, purchaseOrderId);
+      if (!isPoComposable(po.status)) {
+        throw new AppError(ErrorCodes.CONFLICT, "Only composable purchase orders can be edited", 409);
       }
-    }
-    const vendorId = po.vendorId;
-    if (input.contractId !== undefined) {
-      await this.assertVendorContractMatch(vendorId, input.contractId ?? undefined);
-    }
-    const updated = await this.repository.updateHeader(purchaseOrderId, {
-      ...(input.poDate ? { poDate: parseDateOnly(input.poDate) } : {}),
-      ...(input.currency ? { currency: input.currency.toUpperCase() } : {}),
-      ...(input.validUntil === null
-        ? { validUntil: null }
-        : input.validUntil
-          ? { validUntil: parseDateOnly(input.validUntil) }
-          : {}),
-      ...(input.contractId === null
-        ? { contract: { disconnect: true } }
-        : input.contractId
-          ? { contract: { connect: { contractId: input.contractId } } }
-          : {}),
-      ...headerExtrasData(input),
+      const currency = input.currency === undefined ? undefined : normalizeCurrency(input.currency);
+      const currencyChanged = currency !== undefined && currency !== po.currency;
+      const fxChanged = (input.fxRateToUsd !== undefined &&
+        (input.fxRateToUsd === null ? po.fxRateToUsd !== null : !po.fxRateToUsd?.eq(input.fxRateToUsd)))
+        || (input.fxRateDate !== undefined && optionalDate(input.fxRateDate)?.getTime() !== po.fxRateDate?.getTime())
+        || (input.fxRateSource !== undefined && optionalText(input.fxRateSource) !== po.fxRateSource);
+      const protectedChange = currencyChanged || fxChanged
+        || (input.vendorId !== undefined && input.vendorId !== po.vendorId)
+        || (input.contractId !== undefined && input.contractId !== po.contractId)
+        || (input.poDate !== undefined && input.poDate !== po.poDate.toISOString().slice(0, 10))
+        || (input.expenseType !== undefined && input.expenseType !== po.expenseType)
+        || (input.plant !== undefined && input.plant !== po.plant)
+        || (input.glAccountOrCostCenter !== undefined && optionalText(input.glAccountOrCostCenter) !== po.glAccountOrCostCenter)
+        || (input.orderNetwork !== undefined && optionalText(input.orderNetwork) !== po.orderNetwork);
+      if (protectedChange) await this.assertUnused(tx, purchaseOrderId, "change accounting or financial details on");
+      if (input.requisitionerId !== po.requisitionerId) await this.assertRequisitioner(tx, input.requisitionerId);
+      if (input.vendorId !== undefined || input.contractId !== undefined) {
+        await this.assertVendorContractMatch(tx, input.vendorId ?? po.vendorId,
+          input.contractId === undefined ? po.contractId : input.contractId);
+      }
+      const fx = currencyChanged && (input.fxRateToUsd == null || currency === "USD")
+        ? { fxRateToUsd: null, fxRateDate: null, fxRateSource: null }
+        : {};
+      await tx.purchaseOrder.update({
+        where: { purchaseOrderId },
+        data: {
+          ...(input.poDate ? { poDate: parseDateOnly(input.poDate) } : {}),
+          ...(currency !== undefined ? { currency } : {}),
+          ...(input.validUntil !== undefined ? { validUntil: optionalDate(input.validUntil) } : {}),
+          ...(input.vendorId !== undefined ? { vendor: { connect: { vendorId: input.vendorId } } } : {}),
+          ...(input.contractId === null ? { contract: { disconnect: true } }
+            : input.contractId !== undefined ? { contract: { connect: { contractId: input.contractId } } } : {}),
+          ...headerExtrasData({ ...input, ...fx }),
+        },
+      });
+      if (currencyChanged || fxChanged) await this.recomputeHeaderTotal(tx, purchaseOrderId);
+      await this.audit.record({
+        ...auditContext, action: "purchase_order.update_draft", targetType: "purchase_order",
+        targetId: String(purchaseOrderId), result: "success",
+      }, tx);
     });
-    if (input.currency !== undefined || input.fxRateToUsd !== undefined) {
-      await runInTransaction(this.prisma, (tx) => this.recomputeHeaderTotal(tx, purchaseOrderId));
-    }
-    await this.audit.record({
-      actorUserId: auditContext.actorUserId,
-      action: "purchase_order.update_draft",
-      targetType: "purchase_order",
-      targetId: String(purchaseOrderId),
-      result: "success",
-      requestId: auditContext.requestId,
-    });
-    void updated;
     return this.getById(purchaseOrderId);
   }
 
@@ -299,14 +369,16 @@ export class PurchaseOrderService {
     auditContext: { actorUserId?: bigint; requestId?: string },
   ) {
     await runInTransaction(this.prisma, async (tx) => {
-      const po = await tx.purchaseOrder.findUnique({ where: { purchaseOrderId } });
-      if (!po) {
-        throw new AppError(ErrorCodes.NOT_FOUND, "Purchase order not found", 404);
-      }
+      const po = await this.lockOrder(tx, purchaseOrderId);
       if (!isPoComposable(po.status)) {
         throw new AppError(ErrorCodes.CONFLICT, "Only composable purchase orders accept new lines", 409);
       }
-      const subtotal = lineSubtotal(line.quantity, line.unitPrice);
+      await this.assertUnused(tx, purchaseOrderId, "add lines to");
+      const duplicate = await tx.purchaseOrderLine.findUnique({
+        where: { purchaseOrderId_lineNumber: { purchaseOrderId, lineNumber: line.lineNumber } },
+      });
+      if (duplicate) throw new AppError(ErrorCodes.CONFLICT, "Line number already exists", 409);
+      const subtotal = checkedTotal(lineSubtotal(line.quantity, line.unitPrice));
       await tx.purchaseOrderLine.create({
         data: {
           purchaseOrderId,
@@ -328,9 +400,51 @@ export class PurchaseOrderService {
         result: "success",
         requestId: auditContext.requestId,
         metadata: { lineNumber: line.lineNumber },
-      });
+      }, tx);
     });
     return this.getById(purchaseOrderId);
+  }
+
+  async updateLine(
+    purchaseOrderId: bigint,
+    purchaseOrderLineId: bigint,
+    input: Partial<Omit<PurchaseOrderLineInput, "lineNumber">>,
+    auditContext: { actorUserId?: bigint; requestId?: string },
+  ) {
+    await runInTransaction(this.prisma, async (tx) => {
+      const line = await this.requireEditableLine(tx, purchaseOrderId, purchaseOrderLineId, "edit lines on");
+      const quantity = input.quantity === undefined ? line.quantity : toDecimal(input.quantity);
+      const unitPrice = input.unitPrice === undefined ? line.unitPrice : toDecimal(input.unitPrice);
+      await tx.purchaseOrderLine.update({
+        where: { purchaseOrderLineId },
+        data: {
+          description: input.description, lineType: input.lineType,
+          unitOfMeasure: optionalText(input.unitOfMeasure),
+          quantity, unitPrice, lineSubtotal: checkedTotal(lineSubtotal(quantity, unitPrice)),
+        },
+      });
+      await this.recomputeHeaderTotal(tx, purchaseOrderId);
+      await this.audit.record({
+        ...auditContext, action: "purchase_order.update_line", targetType: "purchase_order",
+        targetId: String(purchaseOrderId), result: "success", metadata: { lineNumber: line.lineNumber },
+      }, tx);
+    });
+    return this.getById(purchaseOrderId);
+  }
+
+  private async requireEditableLine(
+    tx: Prisma.TransactionClient, purchaseOrderId: bigint, purchaseOrderLineId: bigint, operation: string,
+  ) {
+    const po = await this.lockOrder(tx, purchaseOrderId);
+    if (!isPoComposable(po.status)) {
+      throw new AppError(ErrorCodes.CONFLICT, "Only composable purchase orders can change lines", 409);
+    }
+    const line = await tx.purchaseOrderLine.findUnique({ where: { purchaseOrderLineId } });
+    if (!line || line.purchaseOrderId !== purchaseOrderId) {
+      throw new AppError(ErrorCodes.NOT_FOUND, "Purchase order line not found", 404);
+    }
+    await this.assertUnused(tx, purchaseOrderId, operation);
+    return line;
   }
 
   async removeLine(
@@ -339,29 +453,7 @@ export class PurchaseOrderService {
     auditContext: { actorUserId?: bigint; requestId?: string },
   ) {
     await runInTransaction(this.prisma, async (tx) => {
-      const po = await tx.purchaseOrder.findUnique({ where: { purchaseOrderId } });
-      if (!po || !isPoComposable(po.status)) {
-        throw new AppError(ErrorCodes.CONFLICT, "Line can only be removed on composable PO", 409);
-      }
-      const line = await tx.purchaseOrderLine.findUnique({ where: { purchaseOrderLineId } });
-      if (!line || line.purchaseOrderId !== purchaseOrderId) {
-        throw new AppError(ErrorCodes.NOT_FOUND, "Purchase order line not found", 404);
-      }
-      if ((await this.postedInvoiceCount(tx, purchaseOrderId)) > 0) {
-        throw new AppError(
-          ErrorCodes.CONFLICT,
-          "Lines cannot be removed after an invoice has been posted against this purchase order",
-          409,
-        );
-      }
-      const linkedAssets = await tx.asset.count({ where: { purchaseOrderLineId } });
-      if (linkedAssets > 0) {
-        throw new AppError(
-          ErrorCodes.CONFLICT,
-          `Line is referenced by ${linkedAssets} asset(s) and cannot be removed`,
-          409,
-        );
-      }
+      const line = await this.requireEditableLine(tx, purchaseOrderId, purchaseOrderLineId, "remove lines from");
       await tx.purchaseOrderLine.delete({ where: { purchaseOrderLineId } });
       await this.recomputeHeaderTotal(tx, purchaseOrderId);
       await this.audit.record({
@@ -371,9 +463,36 @@ export class PurchaseOrderService {
         targetId: String(purchaseOrderId),
         result: "success",
         requestId: auditContext.requestId,
-      });
+      }, tx);
     });
     return this.getById(purchaseOrderId);
+  }
+
+  async deleteOrder(purchaseOrderId: bigint, auditContext: { actorUserId?: bigint; requestId?: string }) {
+    try {
+      await runInTransaction(this.prisma, async (tx) => {
+        const po = await this.lockOrder(tx, purchaseOrderId);
+        if (!isPoComposable(po.status) || (po.orderType !== "PO" && po.orderType !== "LVO")) {
+          throw new AppError(ErrorCodes.CONFLICT, "Only editable PO or LVO records can be deleted", 409);
+        }
+        await this.assertUnused(tx, purchaseOrderId, "delete");
+        if (po.documentPath?.trim()) {
+          throw new AppError(ErrorCodes.CONFLICT, "Cannot delete an order with a recorded document path", 409);
+        }
+        await tx.purchaseOrderLine.deleteMany({ where: { purchaseOrderId } });
+        await tx.purchaseOrder.delete({ where: { purchaseOrderId } });
+        await this.audit.record({
+          ...auditContext, action: "purchase_order.delete", targetType: "purchase_order",
+          targetId: String(purchaseOrderId), result: "success",
+          metadata: { poNumber: po.poNumber, orderType: po.orderType },
+        }, tx);
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+        throw new AppError(ErrorCodes.CONFLICT, "Cannot delete an order with dependent records", 409);
+      }
+      throw error;
+    }
   }
 
   assertWorkflowEndpointBlocked(): never {

@@ -1,12 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Plus } from "lucide-react";
+import { FileText } from "lucide-react";
 
+import { ManagementActions } from "@/components/common/ManagementActions";
+import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
+import { isPoComposableStatus } from "@/lib/domain/purchase-order-ui";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { Pagination } from "@/components/common/Pagination";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -14,14 +16,14 @@ import { ListToolbar } from "@/components/crud/ListToolbar";
 import type { ActiveFilterChip } from "@/components/common/ActiveFilterChips";
 import { purchaseOrderListCell } from "@/lib/list-entity-cells";
 import { FilterSelect } from "@/components/common/FilterSelect";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { fetchPurchaseOrders, type PurchaseOrder } from "@/lib/api/purchase-orders";
 import { useServerListTable } from "@/lib/hooks/use-server-list-table";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
 import { ListLoadBoundary } from "@/components/common/ListLoadBoundary";
-import { formatCurrency, formatDateOnly } from "@/lib/utils";
+import { formatDateOnly } from "@/lib/utils";
+import { formatOrderCents, orderAmountCents } from "@/lib/domain/po-classification";
 import { ReportListExportMenu } from "@/components/data-management/ReportListExportMenu";
 
 const PO_STATUS_FILTER = [
@@ -75,6 +77,11 @@ export default function OrderList({ orderType = "PO" }: { orderType?: "PO" | "LV
   });
 
   const rows = data?.data ?? [];
+  const canManage = hasPermission(PermissionKeys.purchaseOrdersManage);
+  const selection = useManagementSelection(rows.map((row) => row.purchaseOrderId));
+  const selected = rows.find((row) => selection.ids.has(row.purchaseOrderId));
+  const canEdit = selected && isPoComposableStatus(selected.status) &&
+    (orderType === "LVO" ? selected.orderType === "LVO" : selected.orderType !== "LVO");
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
 
@@ -130,7 +137,7 @@ export default function OrderList({ orderType = "PO" }: { orderType?: "PO" | "LV
       header: "Total",
       sortable: true,
       serverSortKey: "totalAmount",
-      cell: (po) => formatCurrency(Number(po.totalAmount), po.currency),
+      cell: (po) => formatOrderCents(orderAmountCents(po.totalAmount), po.currency),
     },
     {
       key: "poDate",
@@ -147,21 +154,19 @@ export default function OrderList({ orderType = "PO" }: { orderType?: "PO" | "LV
       <PageHeader
         title={orderLabel}
         description="Externally approved POs and LVOs — lines, invoices and linked stock."
+        actionsAlignment="end"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {hasPermission(PermissionKeys.reportsRead) ? (
               <ReportListExportMenu
                 listKey="purchase-orders"
-                filterParams={{ status: statusFilter || undefined, orderType: typeFilter }}
+                filterParams={{ search: list.search || undefined, status: statusFilter || undefined, orderType: typeFilter }}
               />
             ) : null}
-            {hasPermission(PermissionKeys.purchaseOrdersManage) ? (
-              <Button asChild size="md">
-                <Link href={`${basePath}/new`}>
-                  <Plus className="h-4 w-4" />
-                  {orderType === "LVO" ? "Add Low Value Order" : "New purchase order"}
-                </Link>
-              </Button>
+            {canManage ? (
+              <ManagementActions entity={orderType === "LVO" ? "low value order" : "purchase order"} create={`${basePath}/new`}
+                selectedCount={selection.ids.size} edit={canEdit ? `${basePath}/${selected.purchaseOrderId}/edit` : undefined}
+                editUnavailable={selected ? "This order cannot be edited in its current state." : undefined} />
             ) : null}
           </div>
         }
@@ -205,6 +210,7 @@ export default function OrderList({ orderType = "PO" }: { orderType?: "PO" | "LV
           onServerSortChange={list.onServerSortChange}
           data={rows}
           columns={columns}
+          selection={canManage ? selection : undefined}
           getRowId={(po) => po.purchaseOrderId}
           loading={isLoading}
           caption={orderLabel}

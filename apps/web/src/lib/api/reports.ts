@@ -44,8 +44,7 @@ export const REPORT_DEFINITIONS: Array<{
   {
     slug: "purchase-orders",
     title: "Purchase orders",
-    description:
-      "PO header register (poNumber, vendor, status, totalAmount, currency, validUntil). Line-level export is not included — R15 report lines remain out of scope pending client requirement.",
+    description: "PO and LVO details with material and service lines, accounting references, and totals.",
   },
   {
     slug: "contracts",
@@ -98,16 +97,17 @@ export const REPORT_DEFINITIONS: Array<{
 
 export function buildReportQuery(
   format: ReportFormat,
-  options?: { financialYearId?: string },
+  options?: { financialYearId?: string; detail?: "lines" },
 ): string {
   return toQueryString({
     format,
+    detail: options?.detail,
     ...(options?.financialYearId ? { financialYearId: options.financialYearId } : {}),
   });
 }
 
 export async function fetchReportJson(slug: ReportSlug, financialYearId?: string) {
-  const qs = buildReportQuery("json", { financialYearId });
+  const qs = buildReportQuery("json", { financialYearId, detail: slug === "purchase-orders" ? "lines" : undefined });
   return apiGet<unknown>(`/reports/${slug}${qs}`);
 }
 
@@ -116,7 +116,7 @@ export async function downloadReportExport(
   format: Exclude<ReportFormat, "json">,
   financialYearId?: string,
 ): Promise<{ disclaimer: string | null }> {
-  const qs = buildReportQuery(format, { financialYearId });
+  const qs = buildReportQuery(format, { financialYearId, detail: slug === "purchase-orders" ? "lines" : undefined });
   const { blob, headers } = await apiFetchBinary(`/reports/${slug}${qs}`);
   const disclaimer = headers.get("X-ITDMS-Export-Disclaimer");
   const ext = format === "xlsx" ? "xlsx" : format;

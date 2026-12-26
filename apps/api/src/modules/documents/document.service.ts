@@ -45,13 +45,20 @@ export class DocumentService {
     await assertDocumentOwnerExists(this.prisma, ownerType, input.ownerId);
 
     const buffer = decodeDocumentContent(input.contentBase64);
-    const stored = await this.storage.store({
-      originalFileName: input.originalFileName,
-      mimeType: input.mimeType,
-      buffer,
+    const store = () => this.storage.store({
+      originalFileName: input.originalFileName, mimeType: input.mimeType, buffer,
     });
-
+    const storedOutsideOrderLock = ownerType === "purchase_order" ? null : await store();
     const row = await runInTransaction(this.prisma, async (tx) => {
+      // Document links are polymorphic. Lock the order to coordinate with guarded deletion.
+      const ownerId = ownerType === "purchase_order" ? String(BigInt(input.ownerId)) : input.ownerId;
+      if (ownerType === "purchase_order") {
+        const order = await tx.$queryRaw<unknown[]>`
+          SELECT 1 FROM purchase_orders WHERE purchase_order_id = ${BigInt(ownerId)} FOR KEY SHARE
+        `;
+        if (!order.length) throw new AppError(ErrorCodes.VALIDATION_ERROR, "Purchase order not found", 422);
+      }
+      const stored = storedOutsideOrderLock ?? await store();
       const doc = await tx.storedDocument.create({
         data: {
           storageKey: stored.storageKey,
@@ -66,7 +73,7 @@ export class DocumentService {
         data: {
           storedDocumentId: doc.storedDocumentId,
           ownerType,
-          ownerId: input.ownerId,
+          ownerId,
         },
       });
       return doc;
