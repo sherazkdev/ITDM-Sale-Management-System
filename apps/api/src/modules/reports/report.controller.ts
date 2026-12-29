@@ -138,6 +138,15 @@ export class ReportController {
     sendReport(req, res, data, format);
   });
 
+  complaints = asyncHandler(async (req: Request, res: Response) => {
+    const format = this.service.parseFormat(formatParam(req));
+    const includeContact = req.principal?.permissions.has(PermissionKeys.employeesRead) ?? false;
+    const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
+    const data = await this.service.complaints(format, includeContact, search);
+    await this.service.logExport(req.principal?.userId, "complaints", getRequestId(req));
+    sendReport(req, res, data, format);
+  });
+
   maintenance = asyncHandler(async (req: Request, res: Response) => {
     const format = this.service.parseFormat(formatParam(req));
     const status =

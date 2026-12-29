@@ -11,6 +11,7 @@ export type ReportSlug =
   | "asset-movements"
   | "employees"
   | "non-asset-stock-ledger"
+  | "complaints"
   | "maintenance"
   | "software-licenses"
   | "document-metadata"
@@ -72,6 +73,11 @@ export const REPORT_DEFINITIONS: Array<{
     title: "Non-asset stock ledger (D09)",
     description: "Movement history with units, recipients, and quantity before/after per transaction.",
     inventoryAlias: true,
+  },
+  {
+    slug: "complaints",
+    title: "Support / Reporting",
+    description: "Complaints, status, resolution and daily progress.",
   },
   {
     slug: "maintenance",

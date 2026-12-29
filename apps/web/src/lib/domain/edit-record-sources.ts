@@ -2,6 +2,8 @@ import type { EditRecord, EditRecordSource } from "@/components/common/EditRecor
 import type { PaginatedResult } from "@/lib/api/client";
 import { fetchAssetCategories, type AssetCategory } from "@/lib/api/asset-categories";
 import { fetchAssets } from "@/lib/api/assets";
+import { fetchComplaints } from "@/lib/api/complaints";
+import { complaintStatuses } from "@/lib/domain/complaint";
 import { fetchContracts } from "@/lib/api/contracts";
 import { fetchDepartments, type Department } from "@/lib/api/departments";
 import { fetchEmployees } from "@/lib/api/employees";
@@ -96,6 +98,17 @@ export const licenseEditSource: EditRecordSource = {
   collectionLabel: "licenses",
   load: async (search, page) => editRecordPage(await fetchSoftwareLicenses({ search, page, pageSize }), (row) => ({
     id: row.licenseId, name: row.softwareName, identifier: row.licenseId, edit: `/software-licenses/${row.licenseId}?edit=1`,
+  })),
+};
+
+export const complaintEditSource: EditRecordSource = {
+  key: "complaints",
+  collectionLabel: "complaints",
+  searchPlaceholder: "search by complaint number, type or requester…",
+  load: async (search, page) => editRecordPage(await fetchComplaints({ search, page, pageSize }), (row) => ({
+    id: row.complaintId, name: row.complaintNumber, identifier: row.complaintType,
+    details: `${row.requester.fullName} · ${complaintStatuses[row.status]}`,
+    edit: `/support/${row.complaintId}/edit`,
   })),
 };
 

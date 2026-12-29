@@ -43,6 +43,7 @@ import { SearchService } from "../modules/search/search.service.js";
 import { SearchController } from "../modules/search/search.controller.js";
 import { MaintenanceRepository } from "../modules/maintenance/maintenance.repository.js";
 import { MaintenanceService } from "../modules/maintenance/maintenance.service.js";
+import { ComplaintService } from "../modules/support/complaint.service.js";
 import { MaintenanceController } from "../modules/maintenance/maintenance.controller.js";
 import { LicenseService } from "../modules/software-licenses/license.service.js";
 import { LicenseController } from "../modules/software-licenses/license.controller.js";
@@ -82,6 +83,7 @@ export type ApplicationControllers = {
   budgetController: BudgetController;
   searchController: SearchController;
   maintenanceController: MaintenanceController;
+  complaintService: ComplaintService;
   licenseController: LicenseController;
   documentController: DocumentController;
   notificationController: NotificationController;
@@ -161,6 +163,7 @@ export function createApplicationControllers(
 
   const maintenanceRepository = new MaintenanceRepository(prisma);
   const maintenanceService = new MaintenanceService(prisma, maintenanceRepository, audit);
+  const complaintService = new ComplaintService(prisma, audit);
   const maintenanceController = new MaintenanceController(maintenanceService);
 
   const licenseService = new LicenseService(prisma, audit);
@@ -210,6 +213,7 @@ export function createApplicationControllers(
     budgetController,
     searchController,
     maintenanceController,
+    complaintService,
     licenseController,
     documentController,
     notificationController,

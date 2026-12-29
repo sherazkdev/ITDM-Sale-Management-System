@@ -11,6 +11,7 @@ export type ListReportExportKey =
   | "budget-utilization"
   | "asset-movements"
   | "non-asset-ledger"
+  | "complaints"
   | "maintenance"
   | "software-licenses"
   | "document-metadata"
@@ -37,6 +38,7 @@ export const LIST_REPORT_EXPORT: Record<
   },
   "asset-movements": { label: "Asset movements", reportSlug: "asset-movements" },
   "non-asset-ledger": { label: "Non-asset ledger", reportSlug: "non-asset-stock-ledger" },
+  complaints: { label: "complaints", reportSlug: "complaints", filterKeys: ["search"] },
   maintenance: { label: "Maintenance", reportSlug: "maintenance", filterKeys: ["status", "assetId"] },
   "software-licenses": {
     label: "Software licenses",

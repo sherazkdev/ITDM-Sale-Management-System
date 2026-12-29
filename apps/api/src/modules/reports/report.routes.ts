@@ -36,6 +36,7 @@ export function createReportRouter(deps: {
   router.get("/asset-movements", ...read, deps.reportController.assetMovements);
   router.get("/employees", ...read, deps.reportController.employees);
   router.get("/non-asset-stock-ledger", ...read, deps.reportController.nonAssetStockLedger);
+  router.get("/complaints", ...read, requirePermission(PermissionKeys.maintenanceRead), deps.reportController.complaints);
   router.get("/maintenance", ...read, deps.reportController.maintenance);
   router.get("/software-licenses", ...read, deps.reportController.softwareLicenses);
   router.get(

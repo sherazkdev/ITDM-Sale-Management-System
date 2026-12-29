@@ -41,6 +41,7 @@ model Department {
   employees      Employee[]
   contracts      Contract[]
   legacyLabels   DepartmentLegacyLabel[]
+  supportComplaints SupportComplaint[]
 
   @@map("departments")
 }
@@ -86,10 +87,58 @@ model Employee {
   nonAssetStockMovements   NonAssetStockMovement[]
   requisitionedOrders      PurchaseOrder[]
   endUserContracts         Contract[]
+  requestedComplaints      SupportComplaint[] @relation("ComplaintRequester")
+  assignedComplaints       SupportComplaint[] @relation("ComplaintAssignee")
   departmentRef            Department? @relation(fields: [departmentId], references: [departmentId], onDelete: SetNull)
 
   @@index([departmentId])
   @@map("employees")
+}
+
+enum ComplaintLocation {
+  ISLAMABAD
+  RPF
+  PORTABLE_WELL
+}
+
+enum ComplaintStatus {
+  UNDER_PROCESS
+  CLOSE
+}
+
+model SupportComplaint {
+  complaintId     BigInt            @id @default(autoincrement()) @map("complaint_id")
+  complaintNumber String            @unique @map("complaint_number") @db.VarChar(64)
+  complaintDate   DateTime          @map("complaint_date") @db.Date
+  requesterId     BigInt            @map("requester_id")
+  location        ComplaintLocation
+  departmentId    BigInt?           @map("department_id")
+  complaintType   String            @map("complaint_type") @db.VarChar(255)
+  assigneeId      BigInt            @map("assignee_id")
+  status          ComplaintStatus
+  solvedOn        DateTime?         @map("solved_on") @db.Date
+  solutionDetail  String?           @map("solution_detail") @db.Text
+
+  requester  Employee             @relation("ComplaintRequester", fields: [requesterId], references: [employeeId], onDelete: Restrict)
+  assignee   Employee             @relation("ComplaintAssignee", fields: [assigneeId], references: [employeeId], onDelete: Restrict)
+  department Department?          @relation(fields: [departmentId], references: [departmentId], onDelete: Restrict)
+  progress   ComplaintProgress[]
+
+  @@index([requesterId])
+  @@index([assigneeId])
+  @@index([departmentId])
+  @@map("support_complaints")
+}
+
+model ComplaintProgress {
+  progressId   BigInt           @id @default(autoincrement()) @map("progress_id")
+  complaintId  BigInt           @map("complaint_id")
+  progressDate DateTime         @map("progress_date") @db.Date
+  details      String           @db.Text
+  complaint    SupportComplaint @relation(fields: [complaintId], references: [complaintId], onDelete: Restrict)
+
+  @@index([complaintId, progressDate, progressId])
+  @@map("complaint_progress")
 }
 
 model AssetCategory {

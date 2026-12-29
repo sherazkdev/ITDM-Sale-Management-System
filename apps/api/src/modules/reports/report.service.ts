@@ -17,6 +17,9 @@ import { contractTiming } from "../../shared/domain/contract-dates.js";
 import { summarizeContractFinancials } from "../../shared/domain/contract-financials.js";
 import { contractRelations } from "../contracts/contract.repository.js";
 
+import { complaintLocations, complaintStatuses } from "../../shared/domain/complaint.js";
+import { complaintProgressRelation, complaintRelations, complaintSearch } from "../support/complaint.repository.js";
+
 const inventoryDetailHeaders = [
   "itemsType", "inventoryCategory", "subcategory", "makeBrand", "model",
   "itemIdentifier", "description", "poNumber", "purchaseOrderConflict", "purchaseDate",
@@ -496,6 +499,39 @@ export class ReportService {
       ];
     });
     return this.formatTabular("asset-movements", header, rows, format);
+  }
+
+  async complaints(format: ExportFormat, includeContact: boolean, search: string) {
+    const complaints = await this.prisma.supportComplaint.findMany({
+      where: complaintSearch(search),
+      take: 5000,
+      include: { ...complaintRelations(includeContact), progress: complaintProgressRelation },
+      orderBy: [{ complaintDate: "desc" }, { complaintId: "desc" }],
+    });
+    const header = [
+      "Complain Number", "Complain Date", "Request By",
+      ...(includeContact ? ["Contact Number"] : []),
+      "Location", "Department", "Complain Type", "Job Assigned To", "Status",
+      "Solved On", "Solution Detail", "Daily Progress",
+    ];
+    const date = (value: Date) => value.toISOString().slice(0, 10);
+    const name = (employee: { fullName: string; employeeNumber: string }) =>
+      `${employee.fullName} (${employee.employeeNumber})`;
+    const rows = complaints.map((complaint) => [
+      complaint.complaintNumber,
+      date(complaint.complaintDate),
+      name(complaint.requester),
+      ...(includeContact ? [complaint.requester.officialPhone || complaint.requester.contactNumber || ""] : []),
+      complaintLocations[complaint.location],
+      complaint.department?.departmentName ?? "",
+      complaint.complaintType,
+      name(complaint.assignee),
+      complaintStatuses[complaint.status],
+      complaint.solvedOn ? date(complaint.solvedOn) : "",
+      complaint.solutionDetail ?? "",
+      complaint.progress.map((entry) => `${date(entry.progressDate)}: ${entry.details}`).join("\n"),
+    ]);
+    return this.formatTabular("complaints", header, rows, format, true, true);
   }
 
   async maintenance(

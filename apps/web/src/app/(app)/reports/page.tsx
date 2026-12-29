@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -19,6 +19,8 @@ import {
 } from "@/lib/api/reports";
 import { REPORT_EXPORT_LIMIT_NOTE } from "@/lib/domain/report-export-limits";
 import { fetchFinancialYears } from "@/lib/api/budgets";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { PermissionKeys } from "@/lib/permissions";
 import { ApiClientError } from "@/lib/api/client";
 import {
   Dialog,
@@ -30,6 +32,8 @@ import {
 const EXPORT_FORMATS: Array<Exclude<ReportFormat, "json">> = ["csv", "pdf", "xlsx"];
 
 export default function ReportsPage() {
+  const { hasPermission } = useAuth();
+  const reports = REPORT_DEFINITIONS.filter((report) => report.slug !== "complaints" || hasPermission(PermissionKeys.maintenanceRead));
   const [financialYearId, setFinancialYearId] = useState("");
   const [previewSlug, setPreviewSlug] = useState<ReportSlug | null>(null);
   const [previewJson, setPreviewJson] = useState<unknown>(null);
@@ -99,7 +103,7 @@ export default function ReportsPage() {
       </SectionCard>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {REPORT_DEFINITIONS.map((report) => (
+        {reports.map((report) => (
           <SectionCard key={report.slug} title={report.title}>
             <p className="text-sm text-muted-foreground mb-2">{report.description}</p>
             <p className="text-xs text-muted-foreground mb-4">
@@ -140,7 +144,7 @@ export default function ReportsPage() {
         ))}
       </div>
 
-      {!REPORT_DEFINITIONS.length && (
+      {!reports.length && (
         <SectionCard title="No reports">
           <p className="text-sm text-muted-foreground flex items-center gap-2">
             <BarChart3 className="h-4 w-4" />

@@ -10,6 +10,7 @@ import { createAssetMovementRouter } from "../modules/asset-movements/asset-move
 import { createInvoiceRouter } from "../modules/invoices/invoice.routes.js";
 import { createBudgetRouter } from "../modules/budget/budget.routes.js";
 import { createSearchRouter } from "../modules/search/search.routes.js";
+import { createComplaintRouter } from "../modules/support/complaint.routes.js";
 import { createMaintenanceRouter } from "../modules/maintenance/maintenance.routes.js";
 import { createMaintenanceScheduleRouter } from "../modules/maintenance-schedules/maintenance-schedule.routes.js";
 import { createLicenseRouter } from "../modules/software-licenses/license.routes.js";
@@ -147,6 +148,7 @@ export function createApiRouter(controllers: ApplicationControllers): Router {
       authService: controllers.authService,
     }),
   );
+  router.use("/complaints", createComplaintRouter(controllers.authService, controllers.complaintService));
   router.use(
     "/maintenance-records",
     createMaintenanceRouter({

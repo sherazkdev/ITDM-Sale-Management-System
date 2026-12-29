@@ -10,6 +10,7 @@ import {
   Receipt,
   PiggyBank,
   Wrench,
+  Headset,
   KeyRound,
   Search,
   Files,
@@ -127,6 +128,12 @@ export const ITDMS_NAV: NavSection[] = [
   {
     title: "Operations",
     items: [
+      {
+        label: "Support / Reporting",
+        href: "/support",
+        icon: Headset,
+        permission: PermissionKeys.maintenanceRead,
+      },
       {
         label: "Maintenance",
         href: "/maintenance",
