@@ -1,4 +1,4 @@
-import { apiGet, apiGetPage, apiPatch, apiPost } from "./client";
+import { apiDelete, apiGet, apiGetPage, apiPatch, apiPost } from "./client";
 import { toQueryString } from "./query-string";
 import type {
   CorrectDraftInvoiceInput,
@@ -9,7 +9,17 @@ import type {
 export type Invoice = {
   invoiceId: string;
   invoiceNumber: string;
-  purchaseOrderId: string;
+  purchaseOrderId: string | null;
+  serviceOrderNumber: string | null;
+  plant: string | null;
+  accountAssignmentCategory: string | null;
+  glAccountOrCostCenter: string | null;
+  orderNetwork: string | null;
+  remarks: string | null;
+  onHold: boolean;
+  invoiceStatus: "Paid" | "Under Process" | "Hold";
+  draftRestriction: string | null;
+  accounting?: { orderReference: string | null; plant: string | null; accountAssignmentCategory: string | null; glAccountOrCostCenter: string | null; orderNetwork: string | null };
   invoiceDate: string;
   invoiceAmount: string;
   currency: string;
@@ -22,10 +32,14 @@ export type Invoice = {
     poNumber: string;
     vendorId: string;
     currency: string;
+    orderType?: string | null;
     vendor?: { vendorId: string; vendorName: string };
     /** Phase 04 — contract is derived from the PO (read-only). */
-    contract?: { contractId: string; contractNumber: string; currency: string | null } | null;
-  };
+    contract?: { contractId: string; contractNumber: string; currency: string | null; accountAssignmentCategory?: string | null } | null;
+    plant?: string | null;
+    glAccountOrCostCenter?: string | null;
+    orderNetwork?: string | null;
+  } | null;
   payments?: InvoicePayment[];
   /** Phase 04 — non-blocking post warnings (over PO total / over contract value). */
   warnings?: string[];
@@ -36,9 +50,10 @@ export type InvoiceBalance = {
   currency: string;
   reportingCurrency: string;
   invoiceAmount: string;
-  paidTotal: string;
+  totalValue: string;
+  paidTotal: string | null;
   paidTotalUsd: string;
-  outstanding: string;
+  outstanding: string | null;
   paymentStatus: string;
   postedAt: string | null;
   commitmentAmountUsd: string | null;
@@ -92,12 +107,18 @@ export function fetchInvoicePayments(id: string) {
 }
 
 export function createInvoice(input: CreateInvoiceInput) {
-  return apiPost<Invoice>("/invoices", {
-    invoiceNumber: input.invoiceNumber.trim(),
-    purchaseOrderId: input.purchaseOrderId,
-    invoiceDate: input.invoiceDate,
-    invoiceAmount: input.invoiceAmount,
+  return apiPost<Invoice>("/invoices", { ...input, purchaseOrderId: input.purchaseOrderId || null });
+}
+
+export function updateInvoice(id: string, input: Omit<CreateInvoiceInput, "invoiceNumber" | "invoiceDate" | "invoiceAmount">) {
+  return apiPatch<Invoice>(`/invoices/${id}`, {
+    ...input,
+    purchaseOrderId: input.purchaseOrderId === "" ? null : input.purchaseOrderId,
   });
+}
+
+export function deleteInvoice(id: string) {
+  return apiDelete<{ deleted: boolean }>(`/invoices/${id}`);
 }
 
 export function postInvoice(

@@ -124,7 +124,7 @@ export function invoiceListCell(inv: Invoice) {
         </Link>
       }
       subtitle={
-        inv.purchaseOrder?.poNumber ??
+        inv.accounting?.orderReference ?? inv.purchaseOrder?.poNumber ??
         (inv as Invoice & { purchaseOrderNumber?: string }).purchaseOrderNumber ??
         undefined
       }

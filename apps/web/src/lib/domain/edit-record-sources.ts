@@ -73,15 +73,17 @@ export const contractEditSource: EditRecordSource = {
   })),
 };
 
-export const invoiceEditSource: EditRecordSource = {
-  key: "draft-invoice",
-  collectionLabel: "invoices",
-  load: async (search, page) => editRecordPage(await fetchInvoices({ search, page, pageSize }), (row) => ({
-    id: row.invoiceId, name: row.invoiceNumber, details: row.purchaseOrder?.poNumber,
-    edit: row.postedAt ? undefined : `/invoices/${row.invoiceId}#draft-correction`,
-    unavailable: row.postedAt ? "Posted invoices cannot be corrected here" : undefined,
-  })),
-};
+export function invoiceEditSource(canManage: boolean): EditRecordSource {
+  return {
+    key: "draft-invoice",
+    collectionLabel: "invoices",
+    load: async (search, page) => editRecordPage(await fetchInvoices({ search, page, pageSize }), (row) => ({
+      id: row.invoiceId, name: row.invoiceNumber, details: row.accounting?.orderReference ?? undefined,
+      edit: row.draftRestriction ? undefined : `/invoices/${row.invoiceId}${canManage ? "/edit" : "#draft-correction"}`,
+      unavailable: row.draftRestriction ?? undefined,
+    })),
+  };
+}
 
 export const vendorEditSource: EditRecordSource = {
   key: "vendor",

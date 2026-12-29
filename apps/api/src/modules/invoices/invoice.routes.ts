@@ -6,7 +6,7 @@ import {
   requirePermission,
 } from "../../shared/middleware/auth.middleware.js";
 import { PermissionKeys } from "../../shared/auth/permissions.js";
-import { createInvoiceSchema, postInvoiceSchema, recordPaymentSchema } from "./invoice.schema.js";
+import { createInvoiceSchema, postInvoiceSchema, recordPaymentSchema, updateInvoiceSchema } from "./invoice.schema.js";
 import { correctDraftInvoiceSchema } from "../financial-corrections/financial-correction.schema.js";
 import type { InvoiceController } from "./invoice.controller.js";
 import type { AuthService } from "../auth/auth.service.js";
@@ -27,6 +27,8 @@ export function createInvoiceRouter(deps: {
     deps.invoiceController.create,
   );
   router.get("/:id", requirePermission(PermissionKeys.invoicesRead), deps.invoiceController.getById);
+  router.patch("/:id", requirePermission(PermissionKeys.invoicesManage), validateBody(updateInvoiceSchema), deps.invoiceController.update);
+  router.delete("/:id", requirePermission(PermissionKeys.invoicesManage), deps.invoiceController.delete);
   router.get("/:id/balance", requirePermission(PermissionKeys.invoicesRead), deps.invoiceController.balance);
   router.post(
     "/:id/post",

@@ -264,7 +264,14 @@ model PurchaseOrder {
 model Invoice {
   invoiceId       BigInt    @id @default(autoincrement()) @map("invoice_id")
   invoiceNumber   String    @unique @map("invoice_number") @db.VarChar(64)
-  purchaseOrderId BigInt    @map("purchase_order_id")
+  purchaseOrderId BigInt?   @map("purchase_order_id")
+  serviceOrderNumber String? @map("service_order_number") @db.VarChar(64)
+  plant String? @db.VarChar(4)
+  accountAssignmentCategory String? @map("account_assignment_category") @db.VarChar(128)
+  glAccountOrCostCenter String? @map("gl_account_or_cost_center") @db.VarChar(128)
+  orderNetwork String? @map("order_network") @db.VarChar(128)
+  onHold Boolean @default(false) @map("on_hold")
+  remarks String? @db.Text
   invoiceDate     DateTime  @map("invoice_date") @db.Date
   invoiceAmount   Decimal   @map("invoice_amount") @db.Decimal(18, 2)
   /// Transaction currency (from PO at create). Reporting currency is USD (Wave 2 / D08).
@@ -278,7 +285,7 @@ model Invoice {
   commitmentExchangeRateToUsd Decimal? @map("commitment_exchange_rate_to_usd") @db.Decimal(18, 8)
   commitmentAmountUsd         Decimal? @map("commitment_amount_usd") @db.Decimal(18, 2)
 
-  purchaseOrder      PurchaseOrder       @relation(fields: [purchaseOrderId], references: [purchaseOrderId], onDelete: Restrict)
+  purchaseOrder      PurchaseOrder?      @relation(fields: [purchaseOrderId], references: [purchaseOrderId], onDelete: Restrict)
   budgetAllocation   BudgetAllocation?   @relation(fields: [budgetId], references: [budgetId], onDelete: Restrict)
   budgetTransactions BudgetTransaction[]
   payments           InvoicePayment[]

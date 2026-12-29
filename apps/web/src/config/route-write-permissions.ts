@@ -9,7 +9,7 @@ const WRITE_PATH_RULES: { test: (pathname: string) => boolean; permission: Permi
   { test: (p) => p === "/assets/new", permission: PermissionKeys.assetsManage },
   { test: (p) => p === "/contracts/new", permission: PermissionKeys.contractsManage },
   { test: (p) => p === "/purchase-orders/new", permission: PermissionKeys.purchaseOrdersManage },
-  { test: (p) => p === "/invoices/new", permission: PermissionKeys.invoicesManage },
+  { test: (p) => p === "/invoices/new" || /^\/invoices\/[^/]+\/edit$/.test(p), permission: PermissionKeys.invoicesManage },
   { test: (p) => p === "/support/new" || /^\/support\/[^/]+\/edit$/.test(p), permission: PermissionKeys.maintenanceManage },
   { test: (p) => p === "/maintenance/new", permission: PermissionKeys.maintenanceManage },
   { test: (p) => p === "/software-licenses/new", permission: PermissionKeys.licensesManage },

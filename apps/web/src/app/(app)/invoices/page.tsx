@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
@@ -21,7 +21,7 @@ import { useServerListTable } from "@/lib/hooks/use-server-list-table";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PermissionKeys } from "@/lib/permissions";
 import { ListLoadBoundary } from "@/components/common/ListLoadBoundary";
-import { formatCurrency } from "@/lib/utils";
+import { invoiceMoney } from "@/lib/domain/invoice-ui";
 import { ReportListExportMenu } from "@/components/data-management/ReportListExportMenu";
 
 const PAYMENT_STATUS_OPTIONS = [
@@ -35,6 +35,8 @@ const INVOICE_LIST_DEFAULTS = { page: 1, pageSize: 20, paymentStatus: "", sortDi
 export default function InvoicesPage() {
   const router = useRouter();
   const { hasPermission } = useAuth();
+  const canManage = hasPermission(PermissionKeys.invoicesManage);
+  const canCorrect = hasPermission(PermissionKeys.financialCorrections);
   const list = useServerListTable({ defaults: INVOICE_LIST_DEFAULTS, defaultSortBy: "invoiceId" });
   const paymentStatus = list.extras.paymentStatus ?? "";
 
@@ -112,7 +114,12 @@ export default function InvoicesPage() {
       key: "amount",
       header: "Amount",
       cell: (row) =>
-        formatCurrency(Number(row.invoiceAmount), row.purchaseOrder?.currency ?? "USD"),
+        invoiceMoney(row.invoiceAmount, row.currency),
+    },
+    {
+      key: "invoiceStatus",
+      header: "Invoice Status",
+      cell: (row) => row.invoiceStatus,
     },
   ];
 
@@ -133,11 +140,10 @@ export default function InvoicesPage() {
                 }}
               />
             ) : null}
-            {hasPermission(PermissionKeys.invoicesManage) || hasPermission(PermissionKeys.financialCorrections) ? (
+            {canManage || canCorrect ? (
               <ManagementActions entity="invoice"
-                create={hasPermission(PermissionKeys.invoicesManage) ? "/invoices/new" : undefined}
-                editSource={hasPermission(PermissionKeys.financialCorrections) ? invoiceEditSource : undefined}
-                editUnavailable="Financial correction access is required to edit drafts." />
+                create={canManage ? "/invoices/new" : undefined}
+                editSource={invoiceEditSource(canManage)} />
             ) : null}
           </div>
         }
@@ -148,7 +154,7 @@ export default function InvoicesPage() {
         onSearchChange={(value) => {
           list.patch({ search: value, page: 1 });
         }}
-        searchPlaceholder="Search invoice # or PO number…"
+        searchPlaceholder="Search invoice # or PO/LVO/SO number…"
         filters={
           <FilterSelect
             value={paymentStatus}

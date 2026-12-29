@@ -150,7 +150,7 @@ export class ContractService {
       contractId: contract.contractId, contractNumber: contract.contractNumber, ...summary,
       invoices: invoices.map((inv) => ({
         invoiceId: inv.invoiceId, invoiceNumber: inv.invoiceNumber,
-        purchaseOrderId: inv.purchaseOrder.purchaseOrderId, poNumber: inv.purchaseOrder.poNumber,
+        purchaseOrderId: inv.purchaseOrder?.purchaseOrderId, poNumber: inv.purchaseOrder?.poNumber,
         currency: inv.currency, invoiceAmount: inv.invoiceAmount,
         posted: inv.postedAt !== null, paymentStatus: inv.paymentStatus,
       })),

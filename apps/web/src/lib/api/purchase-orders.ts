@@ -52,7 +52,7 @@ export type PurchaseOrder = {
   requisitioner?: { employeeId: string; fullName: string; employeeNumber: string } | null;
   lines?: PurchaseOrderLine[];
   vendor?: { vendorId: string; vendorName: string };
-  contract?: { contractId: string; contractNumber: string } | null;
+  contract?: { contractId: string; contractNumber: string; accountAssignmentCategory?: string | null } | null;
 };
 
 export type PoListParams = {

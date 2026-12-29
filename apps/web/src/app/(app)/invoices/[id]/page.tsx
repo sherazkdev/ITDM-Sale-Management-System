@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -31,6 +31,7 @@ import { PermissionKeys } from "@/lib/permissions";
 import { fetchBudgetAllocations } from "@/lib/api/budgets";
 import {
   correctDraftInvoice,
+  deleteInvoice,
   fetchInvoice,
   fetchInvoiceBalance,
   fetchInvoicePayments,
@@ -49,10 +50,12 @@ import {
 } from "@/lib/validators/invoice";
 import { ApiClientError } from "@/lib/api/client";
 import { formatCurrency } from "@/lib/utils";
-import { INVOICE_PAYMENT_LABELS, invoicePaymentToPill } from "@/lib/domain/invoice-ui";
+import { INVOICE_PAYMENT_LABELS, invoicePaymentToPill, invoiceMoney } from "@/lib/domain/invoice-ui";
 
 export default function InvoiceDetailPage() {
   const params = useParams();
+  const router = useRouter();
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const id = String(params.id ?? "");
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
@@ -93,6 +96,7 @@ export default function InvoiceDetailPage() {
   const currency = invoice?.currency ?? invoice?.purchaseOrder?.currency ?? "USD";
   const isPosted = Boolean(invoice?.postedAt);
   const invoiceId = invoice?.invoiceId;
+  const canEditDraft = invoice && !invoice.draftRestriction;
   const correctionForm = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (invoiceId && canAdminCorrect && !isPosted && window.location.hash === "#draft-correction") {
@@ -128,6 +132,16 @@ export default function InvoiceDetailPage() {
     onError: (err) => {
       toast.error(err instanceof ApiClientError ? err.message : "Post failed");
     },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteInvoice(id),
+    onSuccess: async () => {
+      setDeleteOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      router.push("/invoices");
+    },
+    onError: (problem) => toast.error(problem.message),
   });
 
   const correctionMutation = useMutation({
@@ -191,7 +205,7 @@ export default function InvoiceDetailPage() {
     },
   ];
 
-  const outstanding = balance ? Number(balance.outstanding) : null;
+  const outstanding = balance?.outstanding == null ? null : Number(balance.outstanding);
   const canPay =
     canManage &&
     isPosted &&
@@ -215,14 +229,23 @@ export default function InvoiceDetailPage() {
         description="Invoice details, posting, and payment history."
         breadcrumbs={[{ label: "Invoices", href: "/invoices" }, { label: invoice?.invoiceNumber ?? id }]}
         actions={
-          <Button variant="outline" size="md" asChild>
-            <Link href="/invoices">
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="md" asChild>
+              <Link href="/invoices"><ArrowLeft className="h-4 w-4" /> Back</Link>
+            </Button>
+            {canManage && canEditDraft && (
+              <>
+                <Button asChild><Link href={`/invoices/${id}/edit`}>Edit invoice</Link></Button>
+                <Button variant="outline" onClick={() => setDeleteOpen(true)}>Delete invoice</Button>
+              </>
+            )}
+          </div>
         }
       />
+
+      <ConfirmDialog open={deleteOpen} onOpenChange={setDeleteOpen} title="Delete invoice?"
+        description="Permanently remove this draft invoice." confirmLabel="Delete invoice" destructive
+        loading={deleteMutation.isPending} onConfirm={() => deleteMutation.mutate()} />
 
       {invoiceQuery.isError ? (
         <Card className="p-4 text-sm text-destructive">
@@ -252,7 +275,7 @@ export default function InvoiceDetailPage() {
                   <StatusPill status="pending" label="Not posted" dot />
                 ) : null}
                 <span className="text-sm font-semibold tabular">
-                  {formatCurrency(Number(invoice.invoiceAmount), currency)}
+                  {invoiceMoney(invoice.invoiceAmount, currency)}
                 </span>
               </div>
             </div>
@@ -265,18 +288,18 @@ export default function InvoiceDetailPage() {
                   <p className="text-sm text-muted-foreground">Loading balance…</p>
                 ) : balance ? (
                   <dl className="flex flex-col gap-3">
-                    <DetailField label="Invoice total" value={formatCurrency(Number(balance.invoiceAmount), currency)} />
+                    <DetailField label="Total Value" value={invoiceMoney(balance.totalValue, currency)} />
                     <DetailField
-                      label="Paid total"
-                      value={formatCurrency(Number(balance.paidTotal), currency)}
+                      label="Total Paid Value"
+                      value={invoiceMoney(balance.paidTotal, currency)}
                     />
                     <DetailField
-                      label="Outstanding"
-                      value={formatCurrency(Number(balance.outstanding), currency)}
+                      label="Remaining Value"
+                      value={invoiceMoney(balance.outstanding, currency)}
                     />
                     <DetailField
                       label={`Paid (${balance.reportingCurrency})`}
-                      value={formatCurrency(Number(balance.paidTotalUsd), balance.reportingCurrency)}
+                      value={invoiceMoney(balance.paidTotalUsd, balance.reportingCurrency)}
                     />
                     <DetailField
                       label="Posted at"
@@ -285,7 +308,7 @@ export default function InvoiceDetailPage() {
                     {balance.commitmentAmountUsd ? (
                       <DetailField
                         label={`Committed (${balance.reportingCurrency})`}
-                        value={formatCurrency(Number(balance.commitmentAmountUsd), balance.reportingCurrency)}
+                        value={invoiceMoney(balance.commitmentAmountUsd, balance.reportingCurrency)}
                       />
                     ) : null}
                     <DetailField label="Invoice date" value={invoice.invoiceDate?.slice(0, 10)} />
@@ -296,7 +319,7 @@ export default function InvoiceDetailPage() {
                 {invoice.purchaseOrderId ? (
                   <p className="mt-4 text-sm">
                     <Link
-                      href={`/purchase-orders/${invoice.purchaseOrderId}`}
+                      href={`/${invoice.purchaseOrder?.orderType === "LVO" ? "low-value-orders" : "purchase-orders"}/${invoice.purchaseOrderId}`}
                       className="text-primary hover:underline"
                     >
                       View purchase order
@@ -306,7 +329,7 @@ export default function InvoiceDetailPage() {
               </SectionCard>
             }
           >
-            {canManage && !isPosted ? (
+            {canManage && canEditDraft ? (
               <SectionCard title="Post invoice (commit budget)">
                 <p className="mb-4 text-sm text-muted-foreground">
                   Committed expenditure is recorded when the invoice is posted. Payments are recorded separately and
@@ -365,7 +388,7 @@ export default function InvoiceDetailPage() {
               </SectionCard>
             ) : null}
 
-            {canAdminCorrect && !isPosted ? (
+            {canAdminCorrect && canEditDraft ? (
               <SectionCard
                 title="Admin financial correction"
                 description="Correct draft invoice metadata before posting. Posted invoices and payments require client-approved reversal policy."
@@ -384,7 +407,7 @@ export default function InvoiceDetailPage() {
                       invoiceAmount:
                         (form.elements.namedItem("corrInvoiceAmount") as HTMLInputElement).value === ""
                           ? undefined
-                          : Number((form.elements.namedItem("corrInvoiceAmount") as HTMLInputElement).value),
+                          : (form.elements.namedItem("corrInvoiceAmount") as HTMLInputElement).value,
                     });
                     if (!parsed.success) {
                       toast.error(parsed.error.errors[0]?.message ?? "Invalid correction");
@@ -450,7 +473,14 @@ export default function InvoiceDetailPage() {
 
             <SectionCard title="Invoice details">
               <dl className="grid gap-4 sm:grid-cols-2">
-                <DetailField label="PO number" value={invoice.purchaseOrder?.poNumber ?? "—"} />
+                <DetailField label="PO/LVO/SO Number" value={invoice.accounting?.orderReference ?? "—"} />
+                <DetailField label="Invoice Amount" value={invoiceMoney(invoice.invoiceAmount, currency)} />
+                <DetailField label="Invoice Status" value={invoice.invoiceStatus} />
+                <DetailField label="Plant" value={invoice.accounting?.plant} />
+                <DetailField label="Account Assignment Category" value={invoice.accounting?.accountAssignmentCategory} />
+                <DetailField label="GL/Cost Center" value={invoice.accounting?.glAccountOrCostCenter} />
+                <DetailField label="Order/Network" value={invoice.accounting?.orderNetwork} />
+                <DetailField label="Remarks" value={<span className="whitespace-pre-wrap break-words">{invoice.remarks || "—"}</span>} />
                 <DetailField
                   label="Vendor"
                   value={invoice.purchaseOrder?.vendor?.vendorName ?? "—"}
@@ -488,7 +518,9 @@ export default function InvoiceDetailPage() {
               <SectionCard title="Record payment">
                 {!isPosted ? (
                   <p className="text-sm text-muted-foreground">Post this invoice to a budget before recording payments.</p>
-                ) : outstanding !== null && outstanding <= 0 ? (
+                ) : outstanding === null ? (
+                  <p className="text-sm text-muted-foreground">A verified remaining balance is required to record payment.</p>
+                ) : outstanding <= 0 ? (
                   <p className="text-sm text-muted-foreground">This invoice is fully paid.</p>
                 ) : (
                   <>
@@ -546,7 +578,7 @@ export default function InvoiceDetailPage() {
                     title="Record payment"
                     description={
                       pendingPayment
-                        ? `Record ${formatCurrency(Number(pendingPayment.amount), currency)} against this invoice?`
+                        ? `Record ${invoiceMoney(String(pendingPayment.amount), currency)} against this invoice?`
                         : "Confirm payment details."
                     }
                     confirmLabel="Record payment"

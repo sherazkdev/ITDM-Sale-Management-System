@@ -15,6 +15,8 @@ import { inventoryIdentifierLabel } from "../../shared/domain/inventory-identifi
 import { formatEmployeeCnic } from "../../shared/domain/employee-cnic.js";
 import { contractTiming } from "../../shared/domain/contract-dates.js";
 import { summarizeContractFinancials } from "../../shared/domain/contract-financials.js";
+import { invoiceAccounting, invoiceFilters, invoiceOrderRelations, invoiceTotals, invoiceWorkflowStatus } from "../invoices/invoice-record.js";
+import { sumDecimals } from "../../shared/money/decimal-math.js";
 import { contractRelations } from "../contracts/contract.repository.js";
 
 import { complaintLocations, complaintStatuses } from "../../shared/domain/complaint.js";
@@ -380,62 +382,46 @@ export class ReportService {
     return this.formatTabular("contracts", header, rows, format, true);
   }
 
-  async invoices(
-    format: ExportFormat,
-    filters?: { search?: string; paymentStatus?: string },
-  ) {
-    const search = filters?.search?.trim();
-    const paymentStatus = filters?.paymentStatus?.trim();
-    const where: Prisma.InvoiceWhereInput = {
-      ...(paymentStatus ? { paymentStatus } : {}),
-      ...(search
-        ? {
-            OR: [
-              { invoiceNumber: { contains: search, mode: "insensitive" } },
-              { purchaseOrder: { poNumber: { contains: search, mode: "insensitive" } } },
-            ],
-          }
-        : {}),
-    };
+  async invoices(format: ExportFormat, filters?: { search?: string; paymentStatus?: string }) {
     const invoices = await this.prisma.invoice.findMany({
-      where,
-      include: { purchaseOrder: true, payments: true },
+      where: invoiceFilters(filters?.search, filters?.paymentStatus),
+      include: { purchaseOrder: { include: invoiceOrderRelations }, payments: true },
       orderBy: { invoiceNumber: "asc" },
     });
     const header = [
-      "invoiceNumber",
-      "poNumber",
-      "currency",
-      "invoiceAmount",
-      "postedAt",
-      "commitmentAmountUsd",
-      "actualPaidUsd",
-      "paymentStatus",
-      "outstandingInInvoiceCurrency",
+      "invoiceNumber", "poNumber", "currency", "invoiceAmount", "postedAt", "commitmentAmountUsd",
+      "actualPaidUsd", "paymentStatus", "outstandingInInvoiceCurrency",
+      "invoiceDate", "orderReference", "totalValue", "remainingValue", "totalPaidValue", "plant",
+      "accountAssignmentCategory", "glAccountOrCostCenter", "orderNetwork", "invoiceStatus", "remarks",
     ];
     const rows = invoices.map((inv) => {
-      const paid = inv.payments.reduce((s, p) => s + Number(p.amount), 0);
-      const paidUsd = inv.payments.reduce((s, p) => s + Number(p.amountUsd), 0);
-      const outstanding = Number(inv.invoiceAmount) - paid;
-      const commitmentUsd =
-        inv.commitmentAmountUsd != null
-          ? String(inv.commitmentAmountUsd)
-          : inv.postedAt
-            ? "PROVISIONAL_COMMITMENT_USD"
-            : "";
+      const totals = invoiceTotals(inv, inv.payments);
+      const accounting = invoiceAccounting(inv);
+      const remaining = totals.outstanding?.toString() ?? "";
       return [
         inv.invoiceNumber,
-        inv.purchaseOrder.poNumber,
+        inv.purchaseOrder?.poNumber ?? "",
         inv.currency.trim(),
-        String(inv.invoiceAmount),
-        inv.postedAt ? inv.postedAt.toISOString() : "",
-        commitmentUsd,
-        inv.postedAt || inv.payments.length > 0 ? String(paidUsd) : "",
+        inv.invoiceAmount.toString(),
+        inv.postedAt?.toISOString() ?? "",
+        inv.commitmentAmountUsd?.toString() ?? (inv.postedAt ? "PROVISIONAL_COMMITMENT_USD" : ""),
+        inv.postedAt || inv.payments.length ? sumDecimals(inv.payments.map((p) => p.amountUsd)).toString() : "",
         inv.paymentStatus,
-        String(outstanding),
+        remaining,
+        inv.invoiceDate.toISOString().slice(0, 10),
+        accounting.orderReference ?? "",
+        totals.totalValue.toString(),
+        remaining,
+        totals.paidTotal?.toString() ?? "",
+        accounting.plant ?? "",
+        accounting.accountAssignmentCategory ?? "",
+        accounting.glAccountOrCostCenter ?? "",
+        accounting.orderNetwork ?? "",
+        invoiceWorkflowStatus(inv.onHold, totals),
+        inv.remarks ?? "",
       ];
     });
-    return this.formatTabular("invoices", header, rows, format);
+    return this.formatTabular("invoices", header, rows, format, true, true);
   }
 
   /** Operational issuance/return lines (non-official layout — D12). */

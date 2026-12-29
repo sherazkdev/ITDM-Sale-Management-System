@@ -12,6 +12,7 @@ import {
   listInvoicesQuerySchema,
   postInvoiceSchema,
   recordPaymentSchema,
+  updateInvoiceSchema,
 } from "./invoice.schema.js";
 import type { InvoiceService } from "./invoice.service.js";
 
@@ -34,6 +35,20 @@ export class InvoiceController {
       requestId: getRequestId(req),
     });
     sendSuccess(res, toPublicJson(row), { requestId: getRequestId(req) }, 201);
+  });
+
+  update = asyncHandler(async (req: Request, res: Response) => {
+    const row = await this.service.update(parseId(String(req.params.id)), req.body as z.output<typeof updateInvoiceSchema>, {
+      actorUserId: req.principal?.userId, requestId: getRequestId(req),
+    });
+    sendSuccess(res, toPublicJson(row), { requestId: getRequestId(req) });
+  });
+
+  delete = asyncHandler(async (req: Request, res: Response) => {
+    await this.service.delete(parseId(String(req.params.id)), {
+      actorUserId: req.principal?.userId, requestId: getRequestId(req),
+    });
+    sendSuccess(res, { deleted: true }, { requestId: getRequestId(req) });
   });
 
   list = asyncHandler(async (req: Request, res: Response) => {
@@ -96,7 +111,7 @@ export class InvoiceController {
         correctionReason: string;
         invoiceNumber?: string;
         invoiceDate?: string;
-        invoiceAmount?: number;
+        invoiceAmount?: number | string;
       },
       {
         actorUserId: req.principal?.userId,

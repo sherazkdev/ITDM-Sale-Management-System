@@ -53,7 +53,7 @@ describe("Client corrections: persisted orders, search, permissions and official
     const {budgetId} = await createUsdBudgetAllocation(app, cookie, stamp, 10000);
     await postInvoiceToBudget(app, cookie, invoice.invoiceId, budgetId, 0.0036);
     const linked = await prisma.invoice.findUniqueOrThrow({where: {invoiceId: BigInt(invoice.invoiceId)}});
-    expect(linked.purchaseOrderId.toString()).toBe(lvo.purchaseOrderId);
+    expect(linked.purchaseOrderId?.toString()).toBe(lvo.purchaseOrderId);
     expect(linked.budgetId?.toString()).toBe(budgetId);
     const hub = await request(app).get(`/api/v1/search/purchase-orders/${lvo.poNumber}`).set(H()).expect(200);
     expect(hub.body.data.purchaseOrder.orderType).toBe("LVO");

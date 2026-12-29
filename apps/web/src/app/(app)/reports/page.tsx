@@ -33,7 +33,10 @@ const EXPORT_FORMATS: Array<Exclude<ReportFormat, "json">> = ["csv", "pdf", "xls
 
 export default function ReportsPage() {
   const { hasPermission } = useAuth();
-  const reports = REPORT_DEFINITIONS.filter((report) => report.slug !== "complaints" || hasPermission(PermissionKeys.maintenanceRead));
+  const reports = REPORT_DEFINITIONS.filter((report) =>
+    (report.slug !== "complaints" || hasPermission(PermissionKeys.maintenanceRead)) &&
+    (report.slug !== "invoices" || hasPermission(PermissionKeys.invoicesRead)),
+  );
   const [financialYearId, setFinancialYearId] = useState("");
   const [previewSlug, setPreviewSlug] = useState<ReportSlug | null>(null);
   const [previewJson, setPreviewJson] = useState<unknown>(null);

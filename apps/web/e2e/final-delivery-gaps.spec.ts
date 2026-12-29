@@ -69,7 +69,7 @@ async function chain(api:APIRequestContext,suffix:string){
 test("finance corrections permissions, posted immutability and idempotent payment ledger persist",async({page,browser})=>{
   const {invoice,contract}=await chain(page.request,"finance"); const id=invoice.invoiceId;
   const linked=await db.invoice.findUniqueOrThrow({where:{invoiceId:BigInt(id)},include:{purchaseOrder:true}});
-  expect(String(linked.purchaseOrder.contractId)).toBe(String(contract.contractId));
+  expect(String(linked.purchaseOrder?.contractId)).toBe(String(contract.contractId));
   const context=await browser.newContext({baseURL:process.env.WEB_ORIGIN,storageState:{cookies:[],origins:[]}});
   try {
     expect((await context.request.post("/api/v1/auth/login",{headers,data:{username,password}})).status()).toBe(200);
