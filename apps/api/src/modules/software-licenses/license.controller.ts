@@ -40,7 +40,8 @@ export class LicenseController {
   list = asyncHandler(async (req: Request, res: Response) => {
     const pagination = parseListPagination(req, { sortDir: "asc" });
     const before = typeof req.query.before === "string" ? req.query.before : undefined;
-    const result = await this.service.list(pagination, { expiringBefore: before }, canViewSecrets(req));
+    const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : undefined;
+    const result = await this.service.list(pagination, { expiringBefore: before, search }, canViewSecrets(req));
     sendSuccess(res, toPublicJson(result.items), {
       requestId: getRequestId(req),
       ...paginationMeta(pagination.page, pagination.pageSize, result.total),

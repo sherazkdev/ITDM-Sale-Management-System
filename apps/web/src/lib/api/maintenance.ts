@@ -25,6 +25,7 @@ export type MaintenanceRecord = {
 export type MaintenanceListParams = {
   page?: number;
   pageSize?: number;
+  search?: string;
   status?: string;
   assetId?: string;
   sortBy?: string;
@@ -49,6 +50,7 @@ export function fetchMaintenanceRecords(params: MaintenanceListParams) {
     `/maintenance-records${toQueryString({
       page: params.page ?? 1,
       pageSize: params.pageSize ?? 20,
+      search: params.search,
       status: params.status,
       assetId: params.assetId,
       sortBy: params.sortBy,

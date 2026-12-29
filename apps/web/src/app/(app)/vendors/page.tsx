@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2 } from "lucide-react";
 
+import { vendorEditSource } from "@/lib/domain/edit-record-sources";
 import { ManagementActions } from "@/components/common/ManagementActions";
 import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -69,7 +70,6 @@ export default function VendorsPage() {
   const rows = data?.data ?? [];
   const canManage = hasPermission(PermissionKeys.vendorsManage);
   const selection = useManagementSelection(rows.map((row) => row.vendorId));
-  const selected = rows.find((row) => selection.ids.has(row.vendorId));
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
 
@@ -128,10 +128,8 @@ export default function VendorsPage() {
         actions={
           canManage ? (
             <ManagementActions entity="vendor" create="/vendors/new"
-              selectedCount={selection.ids.size}
-              edit={selected?.isActive ? `/vendors/${selected.vendorId}?edit=1` : undefined}
-              editUnavailable={selected ? "This vendor is inactive." : undefined} />
-          ) : null
+              selectedCount={selection.ids.size} editSource={vendorEditSource} />
+            ) : null
         }
       />
 

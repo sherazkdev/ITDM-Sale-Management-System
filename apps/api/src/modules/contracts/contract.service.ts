@@ -131,9 +131,10 @@ export class ContractService {
     }
   }
 
-  async list(query: PaginationQuery, filters: { vendorId?: bigint; expiringBefore?: string }) {
+  async list(query: PaginationQuery, filters: { vendorId?: bigint; expiringBefore?: string; search?: string }) {
     const result = await this.repository.list(query, {
       vendorId: filters.vendorId,
+      search: filters.search,
       expiringBefore: filters.expiringBefore ? parseDateOnly(filters.expiringBefore) : undefined,
     });
     return { ...result, items: result.items.map(withTiming) };

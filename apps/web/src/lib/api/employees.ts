@@ -31,7 +31,7 @@ export type EmployeeLookupRecord = Pick<
 
 export type EmployeeDirectoryParams = {
   search: string;
-  searchBy?: "all" | "fullName" | "employeeNumber" | "phone" | "cnicNumber" | "email";
+  searchBy?: "all" | "fullName" | "employeeNumber" | "nameOrId" | "phone" | "cnicNumber" | "email";
   page?: number;
 };
 

@@ -28,6 +28,7 @@ export type Contract = {
 export type ContractListParams = {
   page?: number;
   pageSize?: number;
+  search?: string;
   vendorId?: string;
   expiringBefore?: string;
 };
@@ -46,6 +47,7 @@ export function fetchContracts(params: ContractListParams) {
     `/contracts${toQueryString({
       page: params.page ?? 1,
       pageSize: params.pageSize ?? 20,
+      search: params.search,
       vendorId: params.vendorId,
       before: params.expiringBefore,
     })}`,

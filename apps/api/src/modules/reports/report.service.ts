@@ -1,5 +1,5 @@
 import type { AuditService } from "../../shared/audit/audit.service.js";
-import { computeBudgetUsdMetrics } from "../../shared/domain/budget-metrics.js";
+import { budgetDisplayTotals, computeBudgetUsdMetrics } from "../../shared/domain/budget-metrics.js";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import {
   csvFromRows,
@@ -255,6 +255,7 @@ export class ReportService {
       "utilizedUsd",
       "actualUsd",
       "remainingUsd",
+      "budgetHead", "totalBudgetPkr", "totalBudgetPln", "allocateFor",
     ];
     const rows = allocations.map((a) => {
       const metrics = computeBudgetUsdMetrics({
@@ -266,6 +267,7 @@ export class ReportService {
         metrics.allocatedUsd !== null ? metrics.allocatedUsd.toString() : "PROVISIONAL_NON_USD_ALLOC";
       const remaining =
         metrics.remainingUsd !== null ? metrics.remainingUsd.toString() : "PROVISIONAL";
+      const totals = budgetDisplayTotals(a);
       return [
         a.financialYear.yearName,
         a.budgetCategory,
@@ -273,9 +275,10 @@ export class ReportService {
         metrics.utilizedUsd.toString(),
         metrics.actualUsd.toString(),
         remaining,
+        a.budgetHead ?? "", totals.totalBudgetPkr ?? "", totals.totalBudgetPln ?? "", a.allocateFor ?? "",
       ];
     });
-    return this.formatTabular("budget-utilization", header, rows, format);
+    return this.formatTabular("budget-utilization", header, rows, format, true);
   }
 
   async purchaseOrders(format: ExportFormat, filters?: {

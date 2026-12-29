@@ -91,7 +91,7 @@ export default function EmployeeDetailPage() {
             : {}),
         }
       : undefined;
-  const [editOpen, setEditOpen] = useRecordEditDialog(canWrite && !!employee);
+  const [editOpen, setEditOpen] = useRecordEditDialog(canWrite && !!employee?.isActive);
   const editForm = useForm<UpdateEmployeeInput>({
     mode: "onTouched",
     resolver: zodResolver(updateEmployeeSchema),

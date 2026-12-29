@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Package } from "lucide-react";
 
+import { inventoryEditSource } from "@/lib/domain/edit-record-sources";
 import { ManagementActions } from "@/components/common/ManagementActions";
 import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -119,9 +120,6 @@ export default function AssetsPage() {
     ...visibleFixedRows.map((row) => `asset-${row.assetId}`),
     ...visibleStockRows.map((row) => `stock-${row.stockItemId}`),
   ]);
-  const fixed = visibleFixedRows.find((row) => selection.ids.has(`asset-${row.assetId}`));
-  const stock = visibleStockRows.find((row) => selection.ids.has(`stock-${row.stockItemId}`));
-  const editHref = fixed ? `/assets/${fixed.assetId}?edit=1` : stock ? `/assets/non-asset/${stock.stockItemId}?edit=1` : undefined;
   const nonAssetTotal = nonAssetQuery.data?.meta.total ?? 0;
   const nonAssetTotalPages = Math.max(1, Math.ceil(nonAssetTotal / list.pageSize));
 
@@ -211,7 +209,7 @@ export default function AssetsPage() {
               </>
             ) : null}
             {canManage ? (
-              <ManagementActions entity="inventory item" create="/assets/new" selectedCount={selection.ids.size} edit={editHref} />
+              <ManagementActions entity="inventory item" create="/assets/new" selectedCount={selection.ids.size} editSource={{ ...inventoryEditSource, initialOption: inventoryView }} />
             ) : null}
           </div>
         }

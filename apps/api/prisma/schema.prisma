@@ -491,6 +491,10 @@ model BudgetAllocation {
   budgetCategory  String  @map("budget_category") @db.VarChar(128)
   allocatedAmount Decimal @map("allocated_amount") @db.Decimal(18, 2)
   currency        String  @db.Char(3)
+  budgetHead      String? @map("budget_head") @db.VarChar(128)
+  allocateFor     String? @map("allocate_for") @db.VarChar(255)
+  pkrPerUsd       Decimal? @map("pkr_per_usd") @db.Decimal(18, 8)
+  plnPerUsd       Decimal? @map("pln_per_usd") @db.Decimal(18, 8)
 
   financialYear      FinancialYear       @relation(fields: [financialYearId], references: [financialYearId], onDelete: Restrict)
   budgetTransactions BudgetTransaction[]

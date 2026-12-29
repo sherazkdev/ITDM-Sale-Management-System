@@ -49,8 +49,12 @@ export class ContractRepository {
     });
   }
 
-  async list(query: PaginationQuery, filters: { vendorId?: bigint; expiringBefore?: Date }) {
-    const where = {
+  async list(query: PaginationQuery, filters: { vendorId?: bigint; expiringBefore?: Date; search?: string }) {
+    const where: Prisma.ContractWhereInput = {
+      ...(filters.search ? { OR: [
+        { contractNumber: { contains: filters.search, mode: "insensitive" } },
+        { vendor: { vendorName: { contains: filters.search, mode: "insensitive" } } },
+      ] } : {}),
       ...(filters.vendorId ? { vendorId: filters.vendorId } : {}),
       ...(filters.expiringBefore ? { expiryDate: { lte: filters.expiringBefore } } : {}),
     };

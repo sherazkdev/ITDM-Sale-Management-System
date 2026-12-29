@@ -44,7 +44,8 @@ export class MaintenanceController {
       typeof req.query.assetId === "string" && /^\d+$/.test(req.query.assetId)
         ? BigInt(req.query.assetId)
         : undefined;
-    const result = await this.service.list(pagination, { status, assetId });
+    const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : undefined;
+    const result = await this.service.list(pagination, { status, assetId, search });
     sendSuccess(res, toPublicJson(result.items), {
       requestId: getRequestId(req),
       ...paginationMeta(pagination.page, pagination.pageSize, result.total),

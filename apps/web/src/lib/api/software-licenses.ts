@@ -20,6 +20,7 @@ export type SoftwareLicense = {
 export type LicenseListParams = {
   page?: number;
   pageSize?: number;
+  search?: string;
   /** ISO date — licenses expiring before this date */
   before?: string;
   sortBy?: string;
@@ -46,6 +47,7 @@ export function fetchSoftwareLicenses(params: LicenseListParams) {
     `/software-licenses${toQueryString({
       page: params.page ?? 1,
       pageSize: params.pageSize ?? 20,
+      search: params.search,
       before: params.before,
       sortBy: params.sortBy,
       sortDir: params.sortDir,

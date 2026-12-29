@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FolderTree, Pencil } from "lucide-react";
 
+import { assetCategoryEditSource } from "@/lib/domain/edit-record-sources";
 import { ManagementActions } from "@/components/common/ManagementActions";
 import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -56,7 +57,6 @@ export default function AssetCategoriesPage() {
     queryFn: fetchAssetCategories,
   });
   const selection = useManagementSelection(categories.map((row) => row.categoryId));
-  const selected = categories.find((row) => selection.ids.has(row.categoryId));
 
   const createForm = useForm<CategoryFormValues>({
     resolver: zodResolver(createAssetCategorySchema),
@@ -148,7 +148,7 @@ export default function AssetCategoriesPage() {
               <ImportModal entity="asset-categories" />
               <ExportMenu entity="asset-categories" />
               <ManagementActions entity="category" create={() => setCreateOpen(true)}
-                selectedCount={selection.ids.size} edit={selected ? () => setEditCategory(selected) : undefined} />
+                selectedCount={selection.ids.size} editSource={assetCategoryEditSource(setEditCategory)} />
             </div>
           ) : null
         }

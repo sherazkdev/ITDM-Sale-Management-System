@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, Wrench } from "lucide-react";
 
+import { maintenanceEditSource } from "@/lib/domain/edit-record-sources";
 import { ManagementActions } from "@/components/common/ManagementActions";
 import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -75,7 +76,6 @@ export default function MaintenancePage() {
   const rows = data?.data ?? [];
   const canManage = hasPermission(PermissionKeys.maintenanceManage);
   const selection = useManagementSelection(rows.map((row) => row.maintenanceId));
-  const selected = rows.find((row) => selection.ids.has(row.maintenanceId));
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
 
@@ -147,9 +147,7 @@ export default function MaintenancePage() {
             </Button>
             {canManage ? (
               <ManagementActions entity="maintenance request" create="/maintenance/new"
-              selectedCount={selection.ids.size}
-              edit={selected && selected.status !== "COMPLETED" && selected.status !== "CANCELLED" ? `/maintenance/${selected.maintenanceId}?edit=1` : undefined}
-              editUnavailable={selected ? "This maintenance record is closed." : undefined} />
+              selectedCount={selection.ids.size} editSource={maintenanceEditSource} />
             ) : null}
           </div>
         }

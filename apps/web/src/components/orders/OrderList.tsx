@@ -8,7 +8,7 @@ import { FileText } from "lucide-react";
 import { ManagementActions } from "@/components/common/ManagementActions";
 import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
-import { isPoComposableStatus } from "@/lib/domain/purchase-order-ui";
+import { orderEditSource } from "@/lib/domain/edit-record-sources";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { Pagination } from "@/components/common/Pagination";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -79,9 +79,6 @@ export default function OrderList({ orderType = "PO" }: { orderType?: "PO" | "LV
   const rows = data?.data ?? [];
   const canManage = hasPermission(PermissionKeys.purchaseOrdersManage);
   const selection = useManagementSelection(rows.map((row) => row.purchaseOrderId));
-  const selected = rows.find((row) => selection.ids.has(row.purchaseOrderId));
-  const canEdit = selected && isPoComposableStatus(selected.status) &&
-    (orderType === "LVO" ? selected.orderType === "LVO" : selected.orderType !== "LVO");
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
 
@@ -165,8 +162,7 @@ export default function OrderList({ orderType = "PO" }: { orderType?: "PO" | "LV
             ) : null}
             {canManage ? (
               <ManagementActions entity={orderType === "LVO" ? "low value order" : "purchase order"} create={`${basePath}/new`}
-                selectedCount={selection.ids.size} edit={canEdit ? `${basePath}/${selected.purchaseOrderId}/edit` : undefined}
-                editUnavailable={selected ? "This order cannot be edited in its current state." : undefined} />
+                selectedCount={selection.ids.size} editSource={orderEditSource(typeFilter)} />
             ) : null}
           </div>
         }

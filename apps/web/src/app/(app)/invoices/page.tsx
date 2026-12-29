@@ -1,10 +1,11 @@
 ﻿"use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Receipt } from "lucide-react";
+import { Receipt } from "lucide-react";
+import { ManagementActions } from "@/components/common/ManagementActions";
+import { invoiceEditSource } from "@/lib/domain/edit-record-sources";
 
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, type Column } from "@/components/common/DataTable";
@@ -14,7 +15,6 @@ import { ListToolbar } from "@/components/crud/ListToolbar";
 import type { ActiveFilterChip } from "@/components/common/ActiveFilterChips";
 import { invoiceListCell } from "@/lib/list-entity-cells";
 import { FilterSelect } from "@/components/common/FilterSelect";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { fetchInvoices, type Invoice } from "@/lib/api/invoices";
 import { useServerListTable } from "@/lib/hooks/use-server-list-table";
@@ -121,6 +121,7 @@ export default function InvoicesPage() {
       <PageHeader
         title="Invoices & payments"
         description="Invoice register, balances, and payment history."
+        actionsAlignment="end"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {hasPermission(PermissionKeys.reportsRead) ? (
@@ -132,13 +133,11 @@ export default function InvoicesPage() {
                 }}
               />
             ) : null}
-            {hasPermission(PermissionKeys.invoicesManage) ? (
-              <Button asChild size="md">
-                <Link href="/invoices/new">
-                  <Plus className="h-4 w-4" />
-                  New invoice
-                </Link>
-              </Button>
+            {hasPermission(PermissionKeys.invoicesManage) || hasPermission(PermissionKeys.financialCorrections) ? (
+              <ManagementActions entity="invoice"
+                create={hasPermission(PermissionKeys.invoicesManage) ? "/invoices/new" : undefined}
+                editSource={hasPermission(PermissionKeys.financialCorrections) ? invoiceEditSource : undefined}
+                editUnavailable="Financial correction access is required to edit drafts." />
             ) : null}
           </div>
         }

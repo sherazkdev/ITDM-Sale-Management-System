@@ -7,6 +7,30 @@ export type BudgetLedgerRow = {
   transactionType: string;
 };
 
+const DisplayDecimal = Prisma.Decimal.clone({ precision: 48 });
+
+/** Manual display equivalents per one USD. They never enter the invoice or payment ledger. */
+export function budgetDisplayTotals(input: {
+  allocatedAmount: Prisma.Decimal;
+  currency: string;
+  pkrPerUsd: Prisma.Decimal | null;
+  plnPerUsd: Prisma.Decimal | null;
+}) {
+  const amount = input.currency.toUpperCase() === REPORTING_CURRENCY
+    ? new DisplayDecimal(input.allocatedAmount.toString())
+    : null;
+  return {
+    totalBudgetPkr: amount && input.pkrPerUsd ? amount.mul(input.pkrPerUsd.toString()).toFixed(2) : null,
+    totalBudgetPln: amount && input.plnPerUsd ? amount.mul(input.plnPerUsd.toString()).toFixed(2) : null,
+  };
+}
+
+export function localOverBudgetWarning(allocatedUsd: Prisma.Decimal | null, utilizedUsd: Prisma.Decimal) {
+  return allocatedUsd && utilizedUsd.gt(allocatedUsd)
+    ? "Over USD allocation. Posting continues under the provisional local review policy."
+    : null;
+}
+
 export function sumUsdReportingByType(
   txs: BudgetLedgerRow[],
   type: string,
@@ -27,7 +51,7 @@ export function sumUsdReportingByType(
 }
 
 /**
- * Client-approved Phase 2 semantics (Nov 2026):
+ * Existing posting-based budget ledger:
  * - Utilized = posted invoice commitments (COMMITTED_INVOICE), USD reporting amounts only
  * - Actual = payment expenditure (ACTUAL_PAYMENT), USD at manual payment-date FX
  * - Remaining = Allocated USD − Utilized (payments do not reduce remaining again)

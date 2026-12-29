@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -92,6 +92,14 @@ export default function InvoiceDetailPage() {
   const payments = paymentsQuery.data ?? [];
   const currency = invoice?.currency ?? invoice?.purchaseOrder?.currency ?? "USD";
   const isPosted = Boolean(invoice?.postedAt);
+  const invoiceId = invoice?.invoiceId;
+  const correctionForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (invoiceId && canAdminCorrect && !isPosted && window.location.hash === "#draft-correction") {
+      correctionForm.current?.scrollIntoView({ block: "center" });
+      correctionForm.current?.querySelector("input")?.focus({ preventScroll: true });
+    }
+  }, [invoiceId, canAdminCorrect, isPosted]);
 
   const {
     register,
@@ -363,6 +371,8 @@ export default function InvoiceDetailPage() {
                 description="Correct draft invoice metadata before posting. Posted invoices and payments require client-approved reversal policy."
               >
                 <form
+                  id="draft-correction"
+                  ref={correctionForm}
                   className="grid w-full gap-4 md:grid-cols-2"
                   onSubmit={(e) => {
                     e.preventDefault();

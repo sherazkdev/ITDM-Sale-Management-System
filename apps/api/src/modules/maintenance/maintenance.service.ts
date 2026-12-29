@@ -180,7 +180,7 @@ export class MaintenanceService {
     return row;
   }
 
-  list(query: PaginationQuery, filters: { status?: string; assetId?: bigint }) {
+  list(query: PaginationQuery, filters: { status?: string; assetId?: bigint; search?: string }) {
     return this.repository.list(query, filters);
   }
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { allocationAmount, allocationDetails } from "../budget/budget.schema.js";
 
 const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -23,8 +24,9 @@ export const correctBudgetAllocationSchema = z
   .object({
     correctionReason: correctionReasonSchema,
     budgetCategory: z.string().min(1).max(128).optional(),
-    allocatedAmount: z.coerce.number().positive().optional(),
+    allocatedAmount: allocationAmount.optional(),
+    ...allocationDetails,
   })
-  .refine((v) => v.budgetCategory || v.allocatedAmount !== undefined, {
+  .refine(({ correctionReason: _reason, ...fields }) => Object.values(fields).some((value) => value !== undefined), {
     message: "Provide at least one field to correct",
   });

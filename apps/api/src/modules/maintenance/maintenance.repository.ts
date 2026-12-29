@@ -27,8 +27,13 @@ export class MaintenanceRepository {
     });
   }
 
-  async list(query: PaginationQuery, filters: { status?: string; assetId?: bigint }) {
-    const where = {
+  async list(query: PaginationQuery, filters: { status?: string; assetId?: bigint; search?: string }) {
+    const where: Prisma.MaintenanceRecordWhereInput = {
+      ...(filters.search ? { OR: [
+        { maintenanceType: { contains: filters.search, mode: "insensitive" } },
+        { asset: { assetCode: { contains: filters.search, mode: "insensitive" } } },
+        ...(/^\d{1,18}$/.test(filters.search) ? [{ maintenanceId: BigInt(filters.search) }] : []),
+      ] } : {}),
       ...(filters.status ? { status: filters.status } : {}),
       ...(filters.assetId ? { assetId: filters.assetId } : {}),
     };

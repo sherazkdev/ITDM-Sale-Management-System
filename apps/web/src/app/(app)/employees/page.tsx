@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Users } from "lucide-react";
 
 import { Pagination } from "@/components/common/Pagination";
+import { employeeEditSource } from "@/lib/domain/edit-record-sources";
 import { ManagementActions } from "@/components/common/ManagementActions";
 import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -55,7 +56,6 @@ export default function EmployeesPage() {
   const rows = data?.data ?? [];
   const canManage = hasPermission(PermissionKeys.employeesWrite);
   const selection = useManagementSelection(rows.map((row) => row.employeeId));
-  const selected = rows.find((row) => selection.ids.has(row.employeeId));
   const total = data?.meta.total ?? 0;
   const activeFilterChips: ActiveFilterChip[] = search.trim()
     ? [
@@ -105,9 +105,8 @@ export default function EmployeesPage() {
         actions={
           canManage ? (
             <ManagementActions entity="employee" create="/employees/new"
-              selectedCount={selection.ids.size}
-              edit={selected ? `/employees/${selected.employeeId}?edit=1` : undefined} />
-          ) : null
+              selectedCount={selection.ids.size} editSource={employeeEditSource} />
+            ) : null
         }
       />
 

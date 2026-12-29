@@ -2,15 +2,43 @@ import { Prisma } from "@prisma/client";
 import { AppError } from "../../shared/errors/app-error.js";
 import { ErrorCodes } from "../../shared/errors/error-codes.js";
 import { BudgetTransactionType, REPORTING_CURRENCY } from "../../shared/domain/financial-rules.js";
-import { computeBudgetUsdMetrics } from "../../shared/domain/budget-metrics.js";
+import { budgetDisplayTotals, localOverBudgetWarning, computeBudgetUsdMetrics } from "../../shared/domain/budget-metrics.js";
 import { toDecimal, sumDecimals } from "../../shared/money/decimal-math.js";
 import { runInTransaction } from "../../shared/db/transaction.js";
 import type { AuditService } from "../../shared/audit/audit.service.js";
 import { recordFinancialCorrectionAudit } from "../../shared/audit/financial-correction-audit.js";
+import type { z } from "zod";
+import type { createBudgetAllocationSchema } from "./budget.schema.js";
+import type { correctBudgetAllocationSchema } from "../financial-corrections/financial-correction.schema.js";
 import type { PrismaClient } from "@prisma/client";
+import type { PaginationQuery } from "../../shared/http/pagination.schema.js";
 
 function parseDateOnly(value: string): Date {
   return new Date(`${value}T00:00:00.000Z`);
+}
+
+type CreateAllocation = z.infer<typeof createBudgetAllocationSchema>;
+type CorrectAllocation = z.infer<typeof correctBudgetAllocationSchema>;
+type AllocationDetails = Pick<CreateAllocation, "budgetHead" | "allocateFor" | "pkrPerUsd" | "plnPerUsd">;
+
+function allocationDetailsData(input: AllocationDetails) {
+  return { budgetHead: input.budgetHead, allocateFor: input.allocateFor,
+    pkrPerUsd: input.pkrPerUsd == null ? input.pkrPerUsd : toDecimal(input.pkrPerUsd),
+    plnPerUsd: input.plnPerUsd == null ? input.plnPerUsd : toDecimal(input.plnPerUsd) };
+}
+
+function allocationDetailsValues(input: AllocationDetails) {
+  return { budgetHead: input.budgetHead, allocateFor: input.allocateFor, pkrPerUsd: input.pkrPerUsd, plnPerUsd: input.plnPerUsd };
+}
+
+function checkAllocationDetails(category: string, currency: string, details: AllocationDetails) {
+  if (Object.values(details).every((value) => value == null)) return;
+  if (category !== "OPEX" && category !== "CAPEX") {
+    throw new AppError(ErrorCodes.VALIDATION_ERROR, "Choose OPEX or CAPEX for allocation details", 422);
+  }
+  if (currency !== REPORTING_CURRENCY) {
+    throw new AppError(ErrorCodes.VALIDATION_ERROR, "Allocation details require a USD allocation", 422);
+  }
 }
 
 export class BudgetService {
@@ -51,12 +79,7 @@ export class BudgetService {
     return this.prisma.financialYear.findMany({ orderBy: { startDate: "desc" } });
   }
 
-  async createAllocation(input: {
-    financialYearId: bigint;
-    budgetCategory: string;
-    allocatedAmount: number;
-    currency: string;
-  }) {
+  async createAllocation(input: CreateAllocation) {
     const currency = input.currency.toUpperCase();
     if (currency !== REPORTING_CURRENCY) {
       throw new AppError(
@@ -65,15 +88,18 @@ export class BudgetService {
         422,
       );
     }
+    checkAllocationDetails(input.budgetCategory, currency, allocationDetailsValues(input));
     try {
-      return await this.prisma.budgetAllocation.create({
+      const row = await this.prisma.budgetAllocation.create({
         data: {
           financialYear: { connect: { financialYearId: input.financialYearId } },
           budgetCategory: input.budgetCategory,
           allocatedAmount: toDecimal(input.allocatedAmount),
           currency,
+          ...allocationDetailsData(input),
         },
       });
+      return { ...row, ...budgetDisplayTotals(row) };
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
         throw new AppError(ErrorCodes.VALIDATION_ERROR, "Financial year not found", 422);
@@ -82,11 +108,29 @@ export class BudgetService {
     }
   }
 
-  listAllocations(financialYearId?: bigint) {
-    return this.prisma.budgetAllocation.findMany({
+  async listAllocations(financialYearId?: bigint) {
+    const rows = await this.prisma.budgetAllocation.findMany({
       where: financialYearId ? { financialYearId } : undefined,
       orderBy: { budgetId: "asc" },
     });
+    return rows.map((row) => ({ ...row, ...budgetDisplayTotals(row) }));
+  }
+
+  async searchAllocations(query: PaginationQuery, search: string, financialYearId?: bigint) {
+    const where: Prisma.BudgetAllocationWhereInput = {
+      financialYearId,
+      ...(search ? { OR: [
+        { budgetCategory: { contains: search, mode: "insensitive" } },
+        { budgetHead: { contains: search, mode: "insensitive" } },
+        { allocateFor: { contains: search, mode: "insensitive" } },
+        ...(/^\d{1,18}$/.test(search) ? [{ budgetId: BigInt(search) }] : []),
+      ] } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.budgetAllocation.findMany({ where, orderBy: { budgetId: "asc" }, take: query.pageSize, skip: (query.page - 1) * query.pageSize }),
+      this.prisma.budgetAllocation.count({ where }),
+    ]);
+    return { items: items.map((row) => ({ ...row, ...budgetDisplayTotals(row) })), total };
   }
 
   /** Admin-only manual ledger append — does not replace invoice post/payment ledger rows. */
@@ -166,69 +210,42 @@ export class BudgetService {
 
   async correctAllocation(
     budgetId: bigint,
-    input: {
-      correctionReason: string;
-      budgetCategory?: string;
-      allocatedAmount?: number;
-    },
+    input: CorrectAllocation,
     auditContext: { actorUserId?: bigint; requestId?: string },
   ) {
-    const allocation = await this.prisma.budgetAllocation.findUnique({
-      where: { budgetId },
-    });
-    if (!allocation) {
-      throw new AppError(ErrorCodes.NOT_FOUND, "Budget allocation not found", 404);
-    }
-
-    const before = {
-      budgetCategory: allocation.budgetCategory,
-      allocatedAmount: allocation.allocatedAmount.toString(),
-      currency: allocation.currency,
-    };
-
-    const data: { budgetCategory?: string; allocatedAmount?: ReturnType<typeof toDecimal> } = {};
-    const changedFields: string[] = [];
-    if (input.budgetCategory && input.budgetCategory.trim() !== allocation.budgetCategory) {
-      data.budgetCategory = input.budgetCategory.trim();
-      changedFields.push("budgetCategory");
-    }
-    if (input.allocatedAmount !== undefined) {
-      const next = toDecimal(input.allocatedAmount);
-      if (!next.equals(toDecimal(allocation.allocatedAmount))) {
-        data.allocatedAmount = next;
-        changedFields.push("allocatedAmount");
-      }
-    }
-    if (changedFields.length === 0) {
-      throw new AppError(ErrorCodes.VALIDATION_ERROR, "No changes to apply", 422);
-    }
-
     return runInTransaction(this.prisma, async (tx) => {
-      const updated = await tx.budgetAllocation.update({
-        where: { budgetId },
-        data,
-      });
-      const after = {
-        budgetCategory: updated.budgetCategory,
-        allocatedAmount: updated.allocatedAmount.toString(),
-        currency: updated.currency,
+      await tx.$queryRaw`SELECT budget_id FROM budget_allocations WHERE budget_id = ${budgetId} FOR NO KEY UPDATE`;
+      const allocation = await tx.budgetAllocation.findUnique({ where: { budgetId } });
+      if (!allocation) throw new AppError(ErrorCodes.NOT_FOUND, "Budget allocation not found", 404);
+
+      const data = { ...allocationDetailsData(input), budgetCategory: input.budgetCategory?.trim(),
+        allocatedAmount: input.allocatedAmount === undefined ? undefined : toDecimal(input.allocatedAmount) };
+      const before = {
+        budgetCategory: allocation.budgetCategory, allocatedAmount: allocation.allocatedAmount.toString(),
+        currency: allocation.currency, budgetHead: allocation.budgetHead, allocateFor: allocation.allocateFor,
+        pkrPerUsd: allocation.pkrPerUsd?.toString() ?? null, plnPerUsd: allocation.plnPerUsd?.toString() ?? null,
       };
+      const after = { ...before };
+      const changedFields: string[] = [];
+      for (const field of Object.keys(data) as (keyof typeof data)[]) {
+        const value = data[field];
+        if (value === undefined) continue;
+        const next = value?.toString() ?? null;
+        if (next === before[field]) continue;
+        Object.assign(after, { [field]: next });
+        changedFields.push(field);
+      }
+      if (!changedFields.length) throw new AppError(ErrorCodes.VALIDATION_ERROR, "No changes to apply", 422);
+      checkAllocationDetails(after.budgetCategory, after.currency, allocationDetailsValues(after));
+      const updated = await tx.budgetAllocation.update({ where: { budgetId }, data });
       await recordFinancialCorrectionAudit(this.audit, {
-        actorUserId: auditContext.actorUserId,
-        requestId: auditContext.requestId,
-        result: "success",
-        payload: {
-          entityType: "budget_allocation",
-          recordId: String(budgetId),
-          correctionReason: input.correctionReason,
-          actionType: "allocation_correction",
-          before,
-          after,
-          changedFields,
-          relatedIds: { financialYearId: String(updated.financialYearId) },
+        ...auditContext, result: "success", payload: {
+          entityType: "budget_allocation", recordId: String(budgetId),
+          correctionReason: input.correctionReason, actionType: "allocation_correction",
+          before, after, changedFields, relatedIds: { financialYearId: String(updated.financialYearId) },
         },
-      });
-      return updated;
+      }, tx);
+      return { ...updated, ...budgetDisplayTotals(updated) };
     });
   }
 
@@ -257,6 +274,12 @@ export class BudgetService {
 
     return {
       budgetId: allocation.budgetId,
+      budgetHead: allocation.budgetHead,
+      allocateFor: allocation.allocateFor,
+      pkrPerUsd: allocation.pkrPerUsd,
+      plnPerUsd: allocation.plnPerUsd,
+      ...budgetDisplayTotals(allocation),
+      overBudgetWarning: localOverBudgetWarning(metrics.allocatedUsd, metrics.utilizedUsd),
       budgetCategory: allocation.budgetCategory,
       currency: allocation.currency,
       reportingCurrency: REPORTING_CURRENCY,

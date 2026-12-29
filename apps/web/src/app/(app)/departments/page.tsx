@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Building2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { departmentEditSource } from "@/lib/domain/edit-record-sources";
 import { ManagementActions } from "@/components/common/ManagementActions";
 import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -91,7 +92,6 @@ export default function DepartmentsPage() {
 
   const rows = data?.data ?? [];
   const selection = useManagementSelection(rows.map((row) => row.departmentId));
-  const selected = rows.find((row) => selection.ids.has(row.departmentId));
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
 
@@ -186,7 +186,7 @@ export default function DepartmentsPage() {
         actions={
           canManage ? (
             <ManagementActions entity="department" create={openCreate}
-                selectedCount={selection.ids.size} edit={selected ? () => openEdit(selected) : undefined} />
+                selectedCount={selection.ids.size} editSource={departmentEditSource(openEdit)} />
           ) : null
         }
       />

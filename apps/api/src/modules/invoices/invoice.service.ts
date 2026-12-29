@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { AppError } from "../../shared/errors/app-error.js";
 import { ErrorCodes } from "../../shared/errors/error-codes.js";
 import { BudgetTransactionType, REPORTING_CURRENCY } from "../../shared/domain/financial-rules.js";
+import { localOverBudgetWarning } from "../../shared/domain/budget-metrics.js";
 import { runInTransaction } from "../../shared/db/transaction.js";
 import {
   committedUsdAtPost,
@@ -104,6 +105,7 @@ export class InvoiceService {
       if (invoice.postedAt) {
         throw new AppError(ErrorCodes.CONFLICT, "Invoice already posted", 409);
       }
+      await tx.$queryRaw`SELECT budget_id FROM budget_allocations WHERE budget_id = ${input.budgetId} FOR NO KEY UPDATE`;
       const budget = await tx.budgetAllocation.findUnique({ where: { budgetId: input.budgetId } });
       if (!budget) {
         throw new AppError(ErrorCodes.VALIDATION_ERROR, "Budget allocation not found", 422);
@@ -144,6 +146,13 @@ export class InvoiceService {
       // Phase 04 — over-limit checks are REPORTED (warnings), not blocked: the client has not
       // approved an override workflow. Posted totals only; drafts never count.
       const warnings: string[] = [];
+      const committed = await tx.budgetTransaction.aggregate({
+        where: { budgetId: input.budgetId, transactionType: BudgetTransactionType.committedInvoice },
+        _sum: { amountUsdReporting: true },
+      });
+      const allocatedUsd = budget.currency.toUpperCase() === REPORTING_CURRENCY ? budget.allocatedAmount : null;
+      const budgetWarning = localOverBudgetWarning(allocatedUsd, toDecimal(committed._sum.amountUsdReporting ?? 0));
+      if (budgetWarning) warnings.push(budgetWarning);
       const postedOnPo = await tx.invoice.aggregate({
         where: { purchaseOrderId: invoice.purchaseOrderId, postedAt: { not: null } },
         _sum: { invoiceAmount: true },

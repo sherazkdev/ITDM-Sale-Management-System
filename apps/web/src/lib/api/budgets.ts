@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost } from "./client";
+import { apiGet, apiGetPage, apiPatch, apiPost } from "./client";
 import { toQueryString } from "./query-string";
 import type {
   AppendLedgerEntryInput,
@@ -21,6 +21,12 @@ export type BudgetAllocation = {
   budgetCategory: string;
   allocatedAmount: string;
   currency: string;
+  budgetHead: string | null;
+  allocateFor: string | null;
+  pkrPerUsd: string | null;
+  plnPerUsd: string | null;
+  totalBudgetPkr: string | null;
+  totalBudgetPln: string | null;
 };
 
 export type BudgetTransaction = {
@@ -28,18 +34,17 @@ export type BudgetTransaction = {
   budgetId: string;
   transactionType: string;
   amount: string;
+  currency: string | null;
+  amountUsdReporting: string | null;
   transactionDate: string;
   purchaseOrderId: string | null;
   invoiceId: string | null;
   remarks: string | null;
 };
 
-export type BudgetSummary = {
-  budgetId: string;
-  budgetCategory: string;
-  currency: string;
+export type BudgetSummary = Omit<BudgetAllocation, "financialYearId"> & {
   reportingCurrency: string;
-  allocatedAmount: string;
+  overBudgetWarning: string | null;
   allocatedUsdReporting: string | null;
   utilizedUsd: string;
   committedUsd: string;
@@ -93,12 +98,20 @@ export function fetchBudgetAllocations(financialYearId?: string) {
   );
 }
 
+export function searchBudgetAllocations(search: string, page: number) {
+  return apiGetPage<BudgetAllocation>(`/budget-allocations${toQueryString({ search, page, pageSize: 20 })}`);
+}
+
 export function createBudgetAllocation(input: CreateBudgetAllocationInput) {
   return apiPost<BudgetAllocation>("/budget-allocations", {
     financialYearId: input.financialYearId,
     budgetCategory: input.budgetCategory.trim(),
     allocatedAmount: input.allocatedAmount,
     currency: input.currency.toUpperCase(),
+    budgetHead: input.budgetHead,
+    allocateFor: input.allocateFor,
+    pkrPerUsd: input.pkrPerUsd,
+    plnPerUsd: input.plnPerUsd,
   });
 }
 
@@ -122,6 +135,9 @@ export function correctBudgetAllocation(budgetId: string, input: CorrectBudgetAl
   };
   if (input.budgetCategory?.trim()) body.budgetCategory = input.budgetCategory.trim();
   if (input.allocatedAmount !== undefined) body.allocatedAmount = input.allocatedAmount;
+  for (const field of ["budgetHead", "allocateFor", "pkrPerUsd", "plnPerUsd"] as const) {
+    if (input[field] !== undefined) body[field] = input[field];
+  }
   return apiPatch<BudgetAllocation>(`/budget-allocations/${budgetId}/corrections`, body);
 }
 

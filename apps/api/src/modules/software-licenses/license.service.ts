@@ -143,10 +143,14 @@ export class LicenseService {
     return viewSecrets ? row : stripSecrets(row);
   }
 
-  async list(query: PaginationQuery, filters: { expiringBefore?: string }, _viewSecrets: boolean) {
-    const where = filters.expiringBefore
-      ? { expiryDate: { lte: parseDateOnly(filters.expiringBefore) } }
-      : {};
+  async list(query: PaginationQuery, filters: { expiringBefore?: string; search?: string }, _viewSecrets: boolean) {
+    const where: Prisma.SoftwareLicenseWhereInput = {
+      ...(filters.expiringBefore ? { expiryDate: { lte: parseDateOnly(filters.expiringBefore) } } : {}),
+      ...(filters.search ? { OR: [
+        { softwareName: { contains: filters.search, mode: "insensitive" } },
+        ...(/^\d{1,18}$/.test(filters.search) ? [{ licenseId: BigInt(filters.search) }] : []),
+      ] } : {}),
+    };
     const [items, total] = await Promise.all([
       this.prisma.softwareLicense.findMany({
         where,

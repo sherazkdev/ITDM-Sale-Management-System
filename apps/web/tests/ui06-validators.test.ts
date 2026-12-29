@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createInvoiceSchema, recordPaymentSchema } from "@/lib/validators/invoice";
-import { createFinancialYearSchema, appendLedgerEntrySchema } from "@/lib/validators/budget";
+import { createFinancialYearSchema, appendLedgerEntrySchema, createBudgetAllocationSchema,
+  correctBudgetAllocationSchema } from "@/lib/validators/budget";
 import { createMaintenanceSchema } from "@/lib/validators/maintenance";
 import { createLicenseSchema } from "@/lib/validators/software-license";
 
@@ -21,6 +22,13 @@ describe("UI06 invoice validators", () => {
 });
 
 describe("UI06 budget validators", () => {
+  it("keeps manual equivalent rates and USD amounts as exact input strings", () => {
+    const allocation = { financialYearId: "1", budgetCategory: "CAPEX", allocatedAmount: "9007199254740993.01",
+      currency: "USD", pkrPerUsd: "280.12345678", plnPerUsd: null };
+    expect(createBudgetAllocationSchema.parse(allocation)).toEqual(allocation);
+    expect(createBudgetAllocationSchema.safeParse({ ...allocation, pkrPerUsd: "1.000000001" }).success).toBe(false);
+    expect(correctBudgetAllocationSchema.safeParse({ correctionReason: "Remove rate", plnPerUsd: null }).success).toBe(true);
+  });
   it("accepts financial year", () => {
     const y = createFinancialYearSchema.parse({
       yearName: "FY26",

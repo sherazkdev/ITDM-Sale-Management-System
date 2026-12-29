@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -9,6 +9,10 @@ import { toast } from "sonner";
 import { Plus, Wallet } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import { ManagementActions } from "@/components/common/ManagementActions";
+import { editRecordPage } from "@/lib/domain/edit-record-sources";
+import { NativeSelect } from "@/components/ui/native-select";
+import { formatContractValue } from "@/lib/domain/contract-ui";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
 import { DataTable, type Column } from "@/components/common/DataTable";
@@ -32,6 +36,7 @@ import {
   fetchBudgetByVendor,
   fetchBudgetSummary,
   fetchFinancialYears,
+  searchBudgetAllocations,
   type BudgetAllocation,
   type BudgetSummary,
   type BudgetTransaction,
@@ -49,7 +54,17 @@ import {
 } from "@/lib/validators/budget";
 import { BUDGET_LEDGER_SEMANTICS } from "@/lib/domain/budget-ui";
 import { ApiClientError } from "@/lib/api/client";
-import { formatCurrency } from "@/lib/utils";
+
+function optionalAllocationInput(value: unknown) {
+  return typeof value === "string" ? value.trim() || null : null;
+}
+
+function ledgerAmount(transaction: BudgetTransaction) {
+  const native = formatContractValue(transaction.amount, transaction.currency);
+  return transaction.currency !== "USD" && transaction.amountUsdReporting !== null
+    ? `${native} (${formatContractValue(transaction.amountUsdReporting, "USD")} reporting)`
+    : native;
+}
 
 function DetailField({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -65,10 +80,11 @@ export default function BudgetsPage() {
   const { hasPermission } = useAuth();
   const canManage = hasPermission(PermissionKeys.budgetsManage);
   const canAdminCorrect = hasPermission(PermissionKeys.financialCorrections);
+  const [tab, setTab] = useState("years");
   const [selectedYearId, setSelectedYearId] = useState("");
   const [allocCorrectionOpen, setAllocCorrectionOpen] = useState(false);
   const [pendingAllocCorrection, setPendingAllocCorrection] =
-    useState<CorrectBudgetAllocationInput | null>(null);
+    useState<{ id: string; values: CorrectBudgetAllocationInput } | null>(null);
   const [summaryBudgetId, setSummaryBudgetId] = useState("");
   const [lookupPoId, setLookupPoId] = useState("");
   const [lookupVendorId, setLookupVendorId] = useState("");
@@ -127,6 +143,7 @@ export default function BudgetsPage() {
     defaultValues: {
       financialYearId: "",
       budgetCategory: "",
+      budgetHead: null, allocateFor: null, pkrPerUsd: null, plnPerUsd: null,
       allocatedAmount: undefined,
       currency: "USD",
     },
@@ -158,8 +175,8 @@ export default function BudgetsPage() {
   });
 
   const allocCorrectionMutation = useMutation({
-    mutationFn: (values: CorrectBudgetAllocationInput) =>
-      correctBudgetAllocation(summaryBudgetId, values),
+    mutationFn: ({ id, values }: { id: string; values: CorrectBudgetAllocationInput }) =>
+      correctBudgetAllocation(id, values),
     onSuccess: () => {
       setAllocCorrectionOpen(false);
       setPendingAllocCorrection(null);
@@ -227,13 +244,15 @@ export default function BudgetsPage() {
   ];
 
   const allocColumns: Column<BudgetAllocation>[] = [
-    { key: "cat", header: "Category", cell: (a) => a.budgetCategory },
+    { key: "cat", header: "Budget category", cell: (a) => a.budgetCategory },
+    { key: "head", header: "Budget head", cell: (a) => a.budgetHead ?? "—" },
+    { key: "allocateFor", header: "Allocate for", cell: (a) => a.allocateFor ?? "—", hideOnMobile: true },
     {
       key: "allocated",
       header: "Allocated",
       align: "right",
       cell: (a) => (
-        <span className="tabular-nums">{formatCurrency(Number(a.allocatedAmount), a.currency)}</span>
+        <span className="tabular-nums">{formatContractValue(a.allocatedAmount, a.currency)}</span>
       ),
     },
     {
@@ -247,6 +266,7 @@ export default function BudgetsPage() {
           onClick={(e) => {
             e.stopPropagation();
             setSummaryBudgetId(a.budgetId);
+            setTab("summary");
           }}
         >
           {a.budgetId}
@@ -262,19 +282,30 @@ export default function BudgetsPage() {
       <PageHeader
         title="Annual budgets"
         description="Financial years, allocations, and ledger entries."
+        actionsAlignment="end"
         actions={
-          hasPermission(PermissionKeys.reportsRead) ? (
-            <ReportListExportMenu
-              listKey="budget-utilization"
-              filterParams={{ financialYearId: selectedYearId || undefined }}
-            />
-          ) : null
+          <div className="flex flex-wrap justify-end gap-2">
+            {hasPermission(PermissionKeys.reportsRead) ? (
+              <ReportListExportMenu listKey="budget-utilization" filterParams={{ financialYearId: selectedYearId || undefined }} />
+            ) : null}
+            {canManage || canAdminCorrect ? (
+              <ManagementActions entity="budget allocation" create={canManage ? () => setTab("allocations") : undefined}
+                editUnavailable="Financial correction access is required to edit allocations."
+                editSource={canAdminCorrect ? { key: "budget-allocation",
+                  load: async (search, page) => editRecordPage(await searchBudgetAllocations(search, page), (row) => ({
+                    id: row.budgetId, name: row.budgetHead ?? row.budgetCategory, identifier: row.budgetId,
+                    details: row.allocateFor ?? undefined,
+                    edit: () => { setSummaryBudgetId(row.budgetId); setTab("summary"); },
+                  })),
+                } : undefined} />
+            ) : null}
+          </div>
         }
       />
 
       <BudgetProvisionalNotice />
 
-      <Tabs defaultValue="years" className="w-full">
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
         <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start gap-1">
           <TabsTrigger value="years">Financial years</TabsTrigger>
           <TabsTrigger value="allocations">Allocations</TabsTrigger>
@@ -408,60 +439,27 @@ export default function BudgetsPage() {
                 )}
               />
             </FormField>
-            <FormField
-              label="Category"
-              htmlFor="budgetCategory"
-              required
-              description="Department or spend category code."
-              error={fieldErrorMessage(
-                "budgetCategory",
-                allocTouched,
-                allocSubmitted,
-                allocErrors,
-              )}
-            >
-              <Input
-                id="budgetCategory"
-                placeholder="e.g. IT hardware"
-                error={fieldHasError("budgetCategory", allocTouched, allocSubmitted, allocErrors)}
-                {...allocRegister("budgetCategory")}
-              />
+            <FormField label="Budget category" htmlFor="budgetCategory" required error={allocErrors.budgetCategory?.message}>
+              <NativeSelect id="budgetCategory" {...allocRegister("budgetCategory")}>
+                <option value="">Select a category</option>
+                <option value="OPEX">OPEX</option><option value="CAPEX">CAPEX</option>
+              </NativeSelect>
             </FormField>
-            <FormField
-              label="Allocated amount"
-              htmlFor="allocatedAmount"
-              required
-              description="Approved ceiling for this category in the selected year."
-              error={fieldErrorMessage(
-                "allocatedAmount",
-                allocTouched,
-                allocSubmitted,
-                allocErrors,
-              )}
-            >
-              <Input
-                id="allocatedAmount"
-                type="number"
-                step="0.01"
-                min={0}
-                error={fieldHasError("allocatedAmount", allocTouched, allocSubmitted, allocErrors)}
-                {...allocRegister("allocatedAmount", { valueAsNumber: true })}
-              />
+            <FormField label="Total Budget USD" htmlFor="allocatedAmount" required error={allocErrors.allocatedAmount?.message}>
+              <Input id="allocatedAmount" inputMode="decimal" {...allocRegister("allocatedAmount")} />
             </FormField>
-            <FormField
-              label="Currency"
-              htmlFor="allocCurrency"
-              required
-              description="ISO 4217 code (default USD)."
-              error={fieldErrorMessage("currency", allocTouched, allocSubmitted, allocErrors)}
-            >
-              <Input
-                id="allocCurrency"
-                maxLength={3}
-                className="uppercase"
-                error={fieldHasError("currency", allocTouched, allocSubmitted, allocErrors)}
-                {...allocRegister("currency")}
-              />
+            <FormField label="Budget Head" htmlFor="budgetHead" error={allocErrors.budgetHead?.message}>
+              <Input id="budgetHead" maxLength={128} {...allocRegister("budgetHead", { setValueAs: optionalAllocationInput })} />
+            </FormField>
+            <FormField label="Allocate For (Items)" htmlFor="allocateFor" error={allocErrors.allocateFor?.message}>
+              <Input id="allocateFor" maxLength={255} placeholder="Material, item or service"
+                {...allocRegister("allocateFor", { setValueAs: optionalAllocationInput })} />
+            </FormField>
+            <FormField label="Manual PKR per USD" htmlFor="pkrPerUsd" error={allocErrors.pkrPerUsd?.message}>
+              <Input id="pkrPerUsd" inputMode="decimal" {...allocRegister("pkrPerUsd", { setValueAs: optionalAllocationInput })} />
+            </FormField>
+            <FormField label="Manual PLN per USD" htmlFor="plnPerUsd" error={allocErrors.plnPerUsd?.message}>
+              <Input id="plnPerUsd" inputMode="decimal" {...allocRegister("plnPerUsd", { setValueAs: optionalAllocationInput })} />
             </FormField>
             <div className="flex items-end lg:col-span-5">
               <Button type="submit" size="md" loading={createAllocMutation.isPending}>
@@ -501,29 +499,35 @@ export default function BudgetsPage() {
         </SectionCard>
       )}
 
-      {canAdminCorrect && summaryBudgetId ? (
+      {canAdminCorrect && summary ? (
         <SectionCard
           title="Admin allocation correction"
           description="Adjust USD allocation metadata. Utilized/actual rows are driven by invoice post and payment — not edited here."
         >
           <form
+            key={summaryBudgetId}
             className="grid w-full max-w-none gap-3 md:grid-cols-2 lg:max-w-3xl"
             onSubmit={(e) => {
               e.preventDefault();
               const fd = new FormData(e.currentTarget);
+              const changed = (field: string, previous: string | null) => {
+                const next = String(fd.get(field) ?? "").trim();
+                return next === (previous ?? "") ? undefined : next || null;
+              };
               const parsed = correctBudgetAllocationSchema.safeParse({
                 correctionReason: String(fd.get("allocCorrectionReason") ?? ""),
-                budgetCategory: String(fd.get("allocCategory") ?? ""),
-                allocatedAmount:
-                  String(fd.get("allocAmount") ?? "") === ""
-                    ? undefined
-                    : Number(fd.get("allocAmount")),
+                budgetCategory: changed("allocCategory", summary.budgetCategory),
+                allocatedAmount: changed("allocAmount", summary.allocatedAmount) ?? undefined,
+                budgetHead: changed("budgetHead", summary.budgetHead),
+                allocateFor: changed("allocateFor", summary.allocateFor),
+                pkrPerUsd: changed("pkrPerUsd", summary.pkrPerUsd),
+                plnPerUsd: changed("plnPerUsd", summary.plnPerUsd),
               });
               if (!parsed.success) {
                 toast.error(parsed.error.errors[0]?.message ?? "Invalid correction");
                 return;
               }
-              setPendingAllocCorrection(parsed.data);
+              setPendingAllocCorrection({ id: summaryBudgetId, values: parsed.data });
               setAllocCorrectionOpen(true);
             }}
           >
@@ -532,8 +536,23 @@ export default function BudgetsPage() {
               placeholder="Correction reason (required)"
               className="md:col-span-2"
             />
-            <Input name="allocCategory" placeholder="Category (optional)" />
-            <Input name="allocAmount" type="number" step="0.01" placeholder="Allocated USD (optional)" />
+            <FormField label="Budget category" htmlFor="edit-alloc-category">
+              <NativeSelect id="edit-alloc-category" name="allocCategory" defaultValue={summary.budgetCategory}>
+                {!["OPEX", "CAPEX"].includes(summary.budgetCategory) ? <option value={summary.budgetCategory}>{summary.budgetCategory}</option> : null}
+                <option value="OPEX">OPEX</option><option value="CAPEX">CAPEX</option>
+              </NativeSelect>
+            </FormField>
+            {([
+              ["allocAmount", "Total Budget USD", summary.allocatedAmount, true],
+              ["budgetHead", "Budget Head", summary.budgetHead, false],
+              ["allocateFor", "Allocate For (Items)", summary.allocateFor, false],
+              ["pkrPerUsd", "Manual PKR per USD", summary.pkrPerUsd, true],
+              ["plnPerUsd", "Manual PLN per USD", summary.plnPerUsd, true],
+            ] as const).map(([name, label, value, numeric]) => (
+              <FormField key={name} label={label} htmlFor={"edit-" + name}>
+                <Input id={"edit-" + name} name={name} inputMode={numeric ? "decimal" : undefined} defaultValue={value ?? ""} />
+              </FormField>
+            ))}
             <Button type="submit" variant="secondary" className="md:col-span-2">
               Review allocation correction
             </Button>
@@ -544,7 +563,7 @@ export default function BudgetsPage() {
             title="Confirm allocation correction"
             description={
               pendingAllocCorrection
-                ? pendingAllocCorrection.correctionReason
+                ? pendingAllocCorrection.values.correctionReason
                 : "Confirm correction"
             }
             confirmLabel="Apply correction"
@@ -614,7 +633,7 @@ export default function BudgetsPage() {
             {byPoQuery.data.transactions.map((t: BudgetTransaction) => (
               <li key={t.budgetTransactionId}>
                 {t.transactionDate?.slice(0, 10)} · {t.transactionType} ·{" "}
-                {formatCurrency(Number(t.amount), "USD")}
+                {ledgerAmount(t)}
               </li>
             ))}
           </ul>
@@ -670,24 +689,28 @@ function BudgetSummaryView({ summary }: { summary: BudgetSummary }) {
     <div className="space-y-4">
       <p className="text-xs text-muted-foreground">{summary.semanticsNote}</p>
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <DetailField label="Category" value={summary.budgetCategory} />
+        <DetailField label="Budget Category" value={summary.budgetCategory} />
+        <DetailField label="Budget Head" value={summary.budgetHead ?? "—"} />
+        <DetailField label="Allocate For (Items)" value={summary.allocateFor ?? "—"} />
+        <DetailField label="Total Budget PKR" value={formatContractValue(summary.totalBudgetPkr, "PKR")} />
+        <DetailField label="Total Budget Zloty (PLN)" value={formatContractValue(summary.totalBudgetPln, "PLN")} />
         <DetailField
-          label="Allocated"
-          value={formatCurrency(Number(summary.allocatedAmount), summary.currency)}
+          label="Total Budget USD"
+          value={formatContractValue(summary.allocatedUsdReporting, "USD")}
         />
         <DetailField
-          label={`Utilized (${reporting})`}
-          value={formatCurrency(Number(summary.utilizedUsd ?? summary.committedUsd), reporting)}
+          label={`Total Utilization (${reporting})`}
+          value={formatContractValue(summary.utilizedUsd ?? summary.committedUsd, reporting)}
         />
         <DetailField
           label={`Actual (${reporting})`}
-          value={formatCurrency(Number(summary.actualPaidUsd), reporting)}
+          value={formatContractValue(summary.actualPaidUsd, reporting)}
         />
         <DetailField
-          label={`Remaining (${reporting})`}
+          label={`Remaining Value (${reporting})`}
           value={
             summary.remainingUsd !== null
-              ? formatCurrency(Number(summary.remainingUsd), reporting)
+              ? formatContractValue(summary.remainingUsd, reporting)
               : "Provisional — USD allocation or FX required"
           }
         />
@@ -695,6 +718,7 @@ function BudgetSummaryView({ summary }: { summary: BudgetSummary }) {
           <DetailField label="Utilization %" value={`${summary.utilizationPercent}%`} />
         ) : null}
       </dl>
+      {summary.overBudgetWarning ? <p role="status" className="text-sm font-medium text-destructive">{summary.overBudgetWarning}</p> : null}
       {summary.committedUsdProvisional || summary.provisionalNote ? (
         <p className="text-xs text-muted-foreground">{summary.provisionalNote}</p>
       ) : null}
@@ -703,7 +727,7 @@ function BudgetSummaryView({ summary }: { summary: BudgetSummary }) {
           {summary.transactions.map((t) => (
             <li key={t.budgetTransactionId}>
               {t.transactionDate?.slice(0, 10)} · {t.transactionType} ·{" "}
-              {formatCurrency(Number(t.amount), summary.currency)}
+              {ledgerAmount(t)}
               {t.remarks ? ` — ${t.remarks}` : ""}
             </li>
           ))}

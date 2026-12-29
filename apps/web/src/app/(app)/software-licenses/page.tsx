@@ -7,6 +7,7 @@ import { KeyRound } from "lucide-react";
 
 import { utcDatePlusDays } from "@/lib/domain/dashboard-links";
 
+import { licenseEditSource } from "@/lib/domain/edit-record-sources";
 import { ManagementActions } from "@/components/common/ManagementActions";
 import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -69,7 +70,6 @@ export default function SoftwareLicensesPage() {
   const rows = data?.data ?? [];
   const canManage = hasPermission(PermissionKeys.licensesManage);
   const selection = useManagementSelection(rows.map((row) => row.licenseId));
-  const selected = rows.find((row) => selection.ids.has(row.licenseId));
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / list.pageSize));
 
@@ -128,8 +128,7 @@ export default function SoftwareLicensesPage() {
             ) : null}
             {canManage ? (
               <ManagementActions entity="license" create="/software-licenses/new"
-              selectedCount={selection.ids.size}
-              edit={selected ? `/software-licenses/${selected.licenseId}?edit=1` : undefined} />
+              selectedCount={selection.ids.size} editSource={licenseEditSource} />
             ) : null}
           </div>
         }

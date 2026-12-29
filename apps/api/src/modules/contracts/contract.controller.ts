@@ -40,7 +40,8 @@ export class ContractController {
         : undefined;
     const expiringBefore =
       typeof req.query.before === "string" ? req.query.before : undefined;
-    const result = await this.service.list(pagination, { vendorId, expiringBefore });
+    const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : undefined;
+    const result = await this.service.list(pagination, { vendorId, expiringBefore, search });
     sendSuccess(res, toPublicJson(result.items), {
       requestId: getRequestId(req),
       ...paginationMeta(pagination.page, pagination.pageSize, result.total),

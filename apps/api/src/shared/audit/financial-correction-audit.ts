@@ -21,6 +21,7 @@ export async function recordFinancialCorrectionAudit(
     payload: FinancialCorrectionAuditPayload;
     errorMessage?: string;
   },
+  client?: Pick<Prisma.TransactionClient, "auditLog">,
 ): Promise<void> {
   const metadata = {
     ...input.payload,
@@ -34,5 +35,5 @@ export async function recordFinancialCorrectionAudit(
     result: input.result,
     requestId: input.requestId,
     metadata,
-  });
+  }, client);
 }

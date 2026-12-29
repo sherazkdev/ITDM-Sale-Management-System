@@ -15,6 +15,7 @@ export function employeeSearchPredicate(search: string, field: string, personal:
     email: Prisma.sql`(official_email ILIKE ${pattern} OR email ILIKE ${pattern})`,
     cnicNumber: personal ? Prisma.sql`cnic_number = ${digits}` : Prisma.sql`FALSE`,
   };
+  if (field === "nameOrId") return Prisma.sql`(full_name ILIKE ${pattern} OR employee_number ILIKE ${pattern})`;
   if (field !== "all") return fields[field] ?? Prisma.sql`FALSE`;
   return Prisma.sql`(${Prisma.join(Object.values(fields), ' OR ')})`;
 }

@@ -6,11 +6,13 @@ import { asyncHandler } from "../../shared/http/async-handler.js";
 import { sendSuccess } from "../../shared/http/response.js";
 import { getRequestId } from "../../shared/middleware/request-id.js";
 import { toPublicJson } from "../../shared/json/serialize.js";
+import { paginationMeta, paginationQuerySchema } from "../../shared/http/pagination.schema.js";
 import {
   appendLedgerEntrySchema,
   createBudgetAllocationSchema,
   createFinancialYearSchema,
 } from "./budget.schema.js";
+import type { correctBudgetAllocationSchema } from "../financial-corrections/financial-correction.schema.js";
 import type { BudgetService } from "./budget.service.js";
 
 type YearBody = z.infer<typeof createFinancialYearSchema>;
@@ -47,6 +49,14 @@ export class BudgetController {
       typeof req.query.financialYearId === "string" && /^\d+$/.test(req.query.financialYearId)
         ? BigInt(req.query.financialYearId)
         : undefined;
+    if (req.query.page !== undefined || req.query.search !== undefined) {
+      const parsed = paginationQuerySchema.safeParse(req.query);
+      if (!parsed.success) throw new AppError(ErrorCodes.BAD_REQUEST, "Invalid allocation pagination", 400);
+      const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
+      const { items, total } = await this.service.searchAllocations(parsed.data, search, financialYearId);
+      sendSuccess(res, toPublicJson(items), { requestId: getRequestId(req), ...paginationMeta(parsed.data.page, parsed.data.pageSize, total) });
+      return;
+    }
     const rows = await this.service.listAllocations(financialYearId);
     sendSuccess(res, toPublicJson(rows), { requestId: getRequestId(req) });
   });
@@ -62,11 +72,7 @@ export class BudgetController {
   correctAllocation = asyncHandler(async (req: Request, res: Response) => {
     const row = await this.service.correctAllocation(
       parseId(String(req.params.budgetId)),
-      req.body as {
-        correctionReason: string;
-        budgetCategory?: string;
-        allocatedAmount?: number;
-      },
+      req.body as z.infer<typeof correctBudgetAllocationSchema>,
       {
         actorUserId: req.principal?.userId,
         requestId: getRequestId(req),

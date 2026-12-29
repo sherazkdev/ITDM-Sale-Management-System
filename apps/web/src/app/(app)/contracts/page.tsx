@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Handshake } from "lucide-react";
 
+import { contractEditSource } from "@/lib/domain/edit-record-sources";
 import { ManagementActions } from "@/components/common/ManagementActions";
 import { useManagementSelection } from "@/lib/hooks/use-management-selection";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -77,7 +78,6 @@ export default function ContractsPage() {
   const rows = data?.data ?? [];
   const canManage = hasPermission(PermissionKeys.contractsManage);
   const selection = useManagementSelection(rows.map((row) => row.contractId));
-  const selected = rows.find((row) => selection.ids.has(row.contractId));
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -130,8 +130,7 @@ export default function ContractsPage() {
             ) : null}
             {canManage ? (
               <ManagementActions entity="contract" create="/contracts/new"
-              selectedCount={selection.ids.size}
-              edit={selected ? `/contracts/${selected.contractId}?edit=1` : undefined} />
+              selectedCount={selection.ids.size} editSource={contractEditSource} />
             ) : null}
           </div>
         }

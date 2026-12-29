@@ -109,7 +109,11 @@ export class EmployeeController {
 
   list = asyncHandler(async (req: Request, res: Response) => {
     const rawSearch = typeof req.query.search === "string" ? req.query.search.trim() : "";
-    if (!rawSearch) {
+    const editDirectory = req.query.searchBy === "nameOrId";
+    if (editDirectory && !req.principal?.permissions.has(PermissionKeys.employeesWrite)) {
+      throw new AppError(ErrorCodes.FORBIDDEN, "Employee edit permission is required", 403);
+    }
+    if (!rawSearch && !editDirectory) {
       sendSuccess(res, [], { requestId: getRequestId(req), ...paginationMeta(1, 1, 0) });
       return;
     }
