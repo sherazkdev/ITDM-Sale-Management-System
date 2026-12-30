@@ -118,7 +118,7 @@ export class ReportService {
   async nonAssetStockLedger(format: ExportFormat) {
     const items = await this.prisma.nonAssetStockItem.findMany({
       include: {
-        category: true,
+        purchaseOrder: { select: { poNumber: true } },
         movements: {
           where: { voidedAt: null },
           include: {
@@ -160,6 +160,7 @@ export class ReportService {
       "conditionNotes",
       "issuedBy",
       "receivedBy",
+      "poNumber",
     ];
 
     const rows: string[][] = [];
@@ -188,6 +189,7 @@ export class ReportService {
           "",
           "",
           "",
+          item.purchaseOrder?.poNumber ?? "",
         ]);
         continue;
       }
@@ -215,10 +217,11 @@ export class ReportService {
           m.conditionNotes ?? "",
           m.movementType === "ISSUE" ? operator : m.movementType === "RETURN" ? recipient : "",
           m.movementType === "ISSUE" ? recipient : m.movementType === "RETURN" ? operator : "",
+          item.purchaseOrder?.poNumber ?? "",
         ]);
       }
     }
-    return this.formatTabular("non-asset-stock-ledger", header, rows, format);
+    return this.formatTabular("non-asset-stock-ledger", header, rows, format, true, true);
   }
 
   async assetRegister(format: ExportFormat, includeFinancials = false) {
@@ -486,7 +489,7 @@ export class ReportService {
         isReturn ? operator : employee?.fullName ?? "",
       ];
     });
-    return this.formatTabular("asset-movements", header, rows, format);
+    return this.formatTabular("asset-movements", header, rows, format, true, true);
   }
 
   async complaints(format: ExportFormat, includeContact: boolean, search: string) {

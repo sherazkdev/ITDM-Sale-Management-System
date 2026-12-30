@@ -289,6 +289,9 @@ export function InventoryMovementForm({
             {stock && !serialized ? (
               <div className="grid gap-3 sm:grid-cols-2">
                 {stock.notes ? <FormField label="Description" className="sm:col-span-2"><p className="whitespace-pre-wrap break-words text-sm">{stock.notes}</p></FormField> : null}
+                <FormField label="Purchase Order" className="sm:col-span-2">
+                  <p className="break-words text-sm text-muted-foreground">{stock.purchaseOrder?.poNumber ?? "—"}</p>
+                </FormField>
                 <FormField label={`Quantity (${stock.unitOfMeasure})`} htmlFor="movement-quantity" required>
                   <Input id="movement-quantity" value={quantity} inputMode="decimal" onChange={(event) => setQuantity(event.target.value)} />
                 </FormField>

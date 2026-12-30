@@ -1,5 +1,7 @@
+import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import request from "supertest";
+import ExcelJS from "exceljs";
 import { buildApplication } from "../../src/server.js";
 import { loginAsAdmin, sessionRequestHeaders } from "../helpers/auth-test.js";
 
@@ -8,6 +10,23 @@ function reportRow(report: { header: string[]; rows: string[][] }, column: strin
   const row = report.rows.find((record) => record[position] === value);
   expect(row).toBeDefined();
   return Object.fromEntries(report.header.map((key, index) => [key, row![index]]));
+}
+
+function binaryReport(app: ReturnType<typeof buildApplication>["app"], path: string, headers: ReturnType<typeof sessionRequestHeaders>) {
+  return request(app).get(path).set(headers).buffer(true).parse((res, done) => {
+    const chunks: Buffer[] = [];
+    res.on("data", (chunk: Buffer) => chunks.push(chunk));
+    res.on("end", () => done(null, Buffer.concat(chunks)));
+  }).expect(200);
+}
+
+function printedPdfText(pdf: Buffer) {
+  expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
+  const contents = [...pdf.toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
+    .map((stream) => inflateSync(Buffer.from(stream[1]!, "latin1")).toString("latin1")).join("\n");
+  return [...contents.matchAll(/\[([^\]]+)\]\s*TJ/g)]
+    .flatMap((line) => [...line[1]!.matchAll(/<([\da-f]+)>/gi)].map((part) => Buffer.from(part[1]!, "hex").toString("latin1")))
+    .join("").replace(/\s+/g, "");
 }
 
 describe("Inventory Forms", () => {
@@ -88,6 +107,9 @@ describe("Inventory Forms", () => {
       receivingDepartment: "",
       department: employee.department,
     });
+    const pdf = await binaryReport(app, prefix + "/reports/asset-movements?format=pdf", headers);
+    const printed = printedPdfText(pdf.body);
+    for (const value of ["receivingDepartment", order.poNumber, "Workingonissue", "Returnedintact"]) expect(printed).toContain(value);
   });
 
   it("uses the stock ledger for issue, partial return, saved view, report and over-return validation", async () => {
@@ -98,8 +120,16 @@ describe("Inventory Forms", () => {
       data: { employeeNumber: "STOCK-INV-" + tag, fullName: "Stock Tester", department: "Store", designation: "Engineer" },
     });
     const prefix = "/api/v1";
+    const vendor = await prisma.vendor.create({ data: { vendorName: `Stock vendor ${tag}` } });
+    const order = await prisma.purchaseOrder.create({
+      data: { vendorId: vendor.vendorId, poNumber: `STOCK-PO-${tag}`, poDate: new Date(), totalAmount: 25, currency: "USD", status: "OPEN" },
+    });
     const created = await request(app).post(prefix + "/non-asset-stock-items").set(headers).send({
       stockCode: "INV-CABLE-" + tag, itemName: "LAN cable", unitOfMeasure: "METER", quantityOnHand: 25, notes: "Category 6 cable",
+      purchaseOrderId: String(order.purchaseOrderId),
+    }).expect(201);
+    const unlinked = await request(app).post(prefix + "/non-asset-stock-items").set(headers).send({
+      stockCode: "INV-NO-PO-" + tag, itemName: "Unlinked cable", unitOfMeasure: "METER", quantityOnHand: 1,
     }).expect(201);
     const id = created.body.data.stockItemId;
     const itemPath = prefix + "/non-asset-stock-items/" + id;
@@ -124,7 +154,7 @@ describe("Inventory Forms", () => {
     const transferId = returned.body.data.movement.movementId;
     const saved = await request(app).get(itemPath + "/movements/" + transferId).set(headers).expect(200);
     expect(saved.body.data).toMatchObject({
-      item: { itemName: "LAN cable", notes: "Category 6 cable", unitOfMeasure: "METER" },
+      item: { itemName: "LAN cable", notes: "Category 6 cable", unitOfMeasure: "METER", purchaseOrder: { poNumber: order.poNumber } },
       movement: { quantity: 3, movementType: "RETURN", location: payload.location, conditionNotes: "Good",
         employee: { employeeNumber: employee.employeeNumber, designation: employee.designation } },
     });
@@ -137,8 +167,21 @@ describe("Inventory Forms", () => {
     }).expect(422);
     const report = await request(app).get(prefix + "/reports/non-asset-stock-ledger").set(headers).expect(200);
     expect(reportRow(report.body.data, "referenceReason", payload.referenceReason)).toMatchObject({
-      location: payload.location, itemDescription: "Category 6 cable", employeeNumber: employee.employeeNumber,
+      location: payload.location, itemDescription: "Category 6 cable", employeeNumber: employee.employeeNumber, poNumber: order.poNumber,
     });
+    expect(reportRow(report.body.data, "stockCode", unlinked.body.data.stockCode)).toHaveProperty("poNumber", "");
+    const csv = await request(app).get(prefix + "/reports/non-asset-stock-ledger?format=csv").set(headers).expect(200);
+    expect(csv.text.split(/\r?\n/).find((line) => line.includes(payload.referenceReason))).toContain(order.poNumber);
+    const download = (format: string) => binaryReport(app, prefix + "/reports/non-asset-stock-ledger?format=" + format, headers);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await download("xlsx")).body);
+    const sheet = workbook.worksheets[0]!;
+    const poColumn = sheet.getRow(3).values as string[];
+    const matchedRows = sheet.getRows(4, sheet.rowCount - 3)?.filter((row) =>
+      (row.values as string[]).includes(payload.referenceReason));
+    expect(matchedRows?.map((row) => row.getCell(poColumn.indexOf("poNumber")).text)).toEqual([order.poNumber, order.poNumber]);
+    const printed = printedPdfText((await download("pdf")).body);
+    for (const value of ["poNumber", order.poNumber, "conditionNotes", "PortableSite4"]) expect(printed).toContain(value);
     const audit = await prisma.auditLog.findMany({ where: { targetType: "non_asset_stock_item", targetId: id } });
     expect(audit.filter(({ action }) => action === "non_asset_stock.issue" || action === "non_asset_stock.return")).toHaveLength(2);
   });

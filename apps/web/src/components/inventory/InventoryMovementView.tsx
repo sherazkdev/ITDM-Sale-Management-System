@@ -59,6 +59,7 @@ async function loadMovement(link: MovementLink): Promise<Handover> {
         name: item.itemName,
         description: item.notes,
         code: item.stockCode,
+        po: item.purchaseOrder?.poNumber,
         stock: true,
         quantity: `${movement.quantity} ${item.unitOfMeasure}`,
         condition: movement.conditionNotes,
@@ -232,7 +233,7 @@ function LoadedMovementView({ link, data, editing, onEdit, onSaved, onDeleted }:
                 </FormField>
               ) : line.quantity ? <DetailField label="Quantity" value={line.quantity} /> : null}
               {line.description ? <DetailField label="Description" value={line.description} /> : null}
-              {!line.stock ? <DetailField label="Purchase Order" value={line.poConflict ? "Conflicting PO links" : line.po ?? "—"} /> : null}
+              <DetailField label="Purchase Order" value={line.poConflict ? "Conflicting PO links" : line.po ?? "—"} />
               {showEditor && line.canEditCondition ? (
                 <FormField label="Items Condition" htmlFor={`form-condition-${line.id}`}>
                   <Input id={`form-condition-${line.id}`} name={`form-condition-${line.id}`} maxLength={4000} defaultValue={line.condition ?? ""} />

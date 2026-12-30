@@ -18,7 +18,7 @@ import {
 import { fetchAssetCategories } from "@/lib/api/asset-categories";
 import {
   inventoryIdentifierLabel,
-  inventoryIdentifierSubcategories,
+  inventoryDefaultSubcategories,
   inventorySubcategoryKey,
 } from "@/lib/domain/inventory-identifier";
 
@@ -65,7 +65,7 @@ export function InventoryMetadataFields({
   const choices = new Map<string, string>();
   for (const name of [
     ...(categories.data?.map((category) => category.categoryName) ?? []),
-    ...inventoryIdentifierSubcategories,
+    ...inventoryDefaultSubcategories,
   ]) {
     const key = inventorySubcategoryKey(name);
     if (!choices.has(key)) choices.set(key, name);

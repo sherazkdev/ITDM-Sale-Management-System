@@ -63,8 +63,16 @@ test("reuses Inventory Forms for consumables, partial return and stock report", 
   await page.goto("/employees");
   const { tag, employeeNumber } = await createFixtures(page);
   const stockCode = "E2E-INV-STOCK-" + tag;
+  const poNumber = "E2E-INV-PO-" + tag;
+  const vendor = await apiPostEnvelope<{ vendorId: string }>(page, "/vendors", { vendorName: "Movement Vendor " + tag });
+  expect(vendor.status).toBe(201);
+  const po = await apiPostEnvelope<{ purchaseOrderId: string }>(page, "/purchase-orders", {
+    orderType: "PO", poNumber, vendorId: vendor.json.data.vendorId, currency: "USD", poDate: "2026-10-20",
+  });
+  expect(po.status).toBe(201);
   const item = await apiPostEnvelope<{ stockItemId: string }>(page, "/non-asset-stock-items", {
     stockCode, itemName: "Review LAN Cable", quantityOnHand: 20, unitOfMeasure: "METER", notes: "Shielded cable",
+    purchaseOrderId: po.json.data.purchaseOrderId,
   });
   expect(item.status).toBe(201);
   await page.goto("/asset-issuance");
@@ -73,6 +81,7 @@ test("reuses Inventory Forms for consumables, partial return and stock report", 
   await page.getByLabel("Filter stock items").fill(stockCode);
   await page.getByRole("radio", { name: new RegExp(stockCode) }).check();
   await expect(page.getByText("Shielded cable", { exact: true })).toBeVisible();
+  await expect(page.getByText(poNumber, { exact: true })).toBeVisible();
   await page.getByLabel(/quantity \(meter\)/i).fill("10");
   await page.getByLabel("Location").fill("Temporary Cable Store");
   await page.getByLabel("Items Condition").fill("New reel");
@@ -98,6 +107,8 @@ test("reuses Inventory Forms for consumables, partial return and stock report", 
   await page.getByRole("button", { name: "Return stock", exact: true }).click();
   await expect(page.getByText("Saved return", { exact: true })).toBeVisible();
   await expect(page.getByText("3 METER", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(poNumber, { exact: true })).toBeVisible();
   balance = await apiGetEnvelope<{ quantityAvailable: number }>(page, `/non-asset-stock-items/${item.json.data.stockItemId}`);
   expect(balance.json.data.quantityAvailable).toBe(13);
 
@@ -109,4 +120,5 @@ test("reuses Inventory Forms for consumables, partial return and stock report", 
   expect(csv).toContain(stockCode);
   expect(csv).toContain("Temporary Cable Store");
   expect(csv).toContain("New reel");
+  expect(csv.split("\n").filter((line) => line.includes(stockCode) && line.includes(poNumber))).toHaveLength(3);
 });

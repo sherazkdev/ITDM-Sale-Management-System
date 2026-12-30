@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { inventoryIdentifierLabel } from "../src/lib/domain/inventory-identifier";
+import { inventoryDefaultSubcategories, inventoryIdentifierLabel } from "../src/lib/domain/inventory-identifier";
 import { updateAssetMetadataSchema } from "../src/lib/validators/asset";
 import { updateNonAssetStockMetadataSchema } from "../src/lib/validators/non-asset-stock";
 
 describe("Inventory identifier labels", () => {
+  it("offers the client-listed System Software in the default subcategory list", () => {
+    expect(inventoryDefaultSubcategories).toContain("System Software");
+    expect(inventoryIdentifierLabel("System Software")).toBe("Identifier");
+  });
+
   it.each([
     ["Laptop", "Serial Number"],
     ["Laptops", "Serial Number"],
