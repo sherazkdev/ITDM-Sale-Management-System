@@ -61,7 +61,7 @@ export class SearchService {
       assetIds.length === 0
         ? []
         : await this.prisma.assetTransaction.findMany({
-            where: { assetId: { in: assetIds } },
+            where: { assetId: { in: assetIds }, OR: [{ movementDocumentId: null }, { movementDocument: { voidedAt: null } }] },
             orderBy: { transactionDate: "desc" },
             take: 500,
             include: {

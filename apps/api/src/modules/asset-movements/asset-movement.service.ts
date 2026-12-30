@@ -1,4 +1,4 @@
-import { AssetMovementDocumentType, AssetTransactionType } from "@prisma/client";
+import { AssetMovementDocumentType, AssetTransactionType, Prisma } from "@prisma/client";
 import { AppError } from "../../shared/errors/app-error.js";
 import { ErrorCodes } from "../../shared/errors/error-codes.js";
 import {
@@ -8,9 +8,14 @@ import {
 } from "../../shared/domain/asset-status.js";
 import { runInTransaction } from "../../shared/db/transaction.js";
 import type { AuditService } from "../../shared/audit/audit.service.js";
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 import { assetInventoryRelations, withInventoryDetails } from "../assets/asset-inventory-details.js";
 
+import { assetMovementEffects } from "./asset-movement-corrections.js";
+import type { UpdateAssetForm } from "./asset-movement.schema.js";
+import type { PaginationQuery } from "../../shared/http/pagination.schema.js";
+
+type MovementActor = { userId: bigint; requestId?: string };
 type MovementLine = { assetId: bigint; conditionNotes?: string };
 
 export class AssetMovementService {
@@ -54,6 +59,7 @@ export class AssetMovementService {
       referenceNumber?: string;
       location?: string;
       occurredAt?: string;
+      idempotencyKey?: string;
       assets: MovementLine[];
     },
     actor: { userId: bigint; requestId?: string },
@@ -74,7 +80,7 @@ export class AssetMovementService {
       employeeDepartment,
     );
 
-    return runInTransaction(this.prisma, async (tx) => {
+    return this.createDocument(async (tx) => {
       for (const assetId of this.sortedAssetIds(input.assets)) {
         await tx.$queryRaw`SELECT asset_id FROM assets WHERE asset_id = ${assetId} FOR UPDATE`;
       }
@@ -88,6 +94,7 @@ export class AssetMovementService {
           receivingDepartment,
           processedByUserId: actor.userId,
           occurredAt,
+          idempotencyKey: input.idempotencyKey,
         },
       });
 
@@ -155,6 +162,7 @@ export class AssetMovementService {
       referenceNumber?: string;
       location?: string;
       occurredAt?: string;
+      idempotencyKey?: string;
       assets: MovementLine[];
     },
     actor: { userId: bigint; requestId?: string },
@@ -162,7 +170,7 @@ export class AssetMovementService {
     this.ensureUniqueAssetIds(input.assets);
     const occurredAt = input.occurredAt ? new Date(input.occurredAt) : new Date();
 
-    return runInTransaction(this.prisma, async (tx) => {
+    return this.createDocument(async (tx) => {
       for (const assetId of this.sortedAssetIds(input.assets)) {
         await tx.$queryRaw`SELECT asset_id FROM assets WHERE asset_id = ${assetId} FOR UPDATE`;
       }
@@ -175,6 +183,7 @@ export class AssetMovementService {
           employeeId: input.employeeId,
           processedByUserId: actor.userId,
           occurredAt,
+          idempotencyKey: input.idempotencyKey,
         },
       });
 
@@ -239,6 +248,124 @@ export class AssetMovementService {
     });
   }
 
+  private async createDocument<T>(run: (tx: Prisma.TransactionClient) => Promise<T>) {
+    try {
+      return await runInTransaction(this.prisma, run);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002" &&
+          Array.isArray(error.meta?.target) && error.meta.target.includes("idempotency_key")) {
+        throw new AppError(ErrorCodes.CONFLICT, "This inventory request was already recorded", 409);
+      }
+      throw error;
+    }
+  }
+
+  async listForms(documentType: AssetMovementDocumentType, pagination: PaginationQuery, search: string) {
+    const matches = { contains: search, mode: "insensitive" } as const;
+    const id = /^[1-9]\d{0,17}$/.test(search) ? BigInt(search) : undefined;
+    const where: Prisma.AssetMovementDocumentWhereInput = {
+      documentType, voidedAt: null,
+      ...(search && { OR: [
+        ...(id ? [{ documentId: id }] : []),
+        { referenceNumber: matches },
+        { employee: { fullName: matches } }, { employee: { employeeNumber: matches } },
+        { lines: { some: { asset: { OR: [{ assetCode: matches }, { assetName: matches }] } } } },
+      ] }),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.assetMovementDocument.findMany({
+        where, orderBy: { documentId: "desc" },
+        skip: (pagination.page - 1) * pagination.pageSize, take: pagination.pageSize,
+        select: { documentId: true, referenceNumber: true, occurredAt: true,
+          employee: { select: { fullName: true, employeeNumber: true } },
+        },
+      }),
+      this.prisma.assetMovementDocument.count({ where }),
+    ]);
+    return { items, total };
+  }
+
+  private async lockDocument(tx: Prisma.TransactionClient, documentId: bigint, type: AssetMovementDocumentType) {
+    await tx.$queryRaw`SELECT 1 FROM asset_movement_documents WHERE document_id = ${documentId} FOR UPDATE`;
+    const doc = await tx.assetMovementDocument.findFirst({
+      where: { documentId, documentType: type, voidedAt: null },
+      include: { lines: { include: { transaction: true } } },
+    });
+    if (!doc) throw new AppError(ErrorCodes.NOT_FOUND, "Movement document not found", 404);
+    return doc;
+  }
+
+  updateForm(documentId: bigint, type: AssetMovementDocumentType, input: UpdateAssetForm, actor: MovementActor) {
+    return runInTransaction(this.prisma, async (tx) => {
+      const doc = await this.lockDocument(tx, documentId, type);
+      const { conditions, location, referenceNumber, receivingDepartment } = input;
+      if (receivingDepartment !== undefined && type !== AssetMovementDocumentType.ISSUANCE) {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, "Only fixed asset issuances have an editable receiving department", 422);
+      }
+      const before: Record<string, string | null> = {};
+      const after: Record<string, string | null> = {};
+      const header = { location, referenceNumber, receivingDepartment };
+      for (const key of Object.keys(header) as (keyof typeof header)[]) {
+        if (header[key] !== undefined) {
+          before[key] = doc[key];
+          after[key] = header[key] ?? null;
+        }
+      }
+      if (Object.keys(after).length) await tx.assetMovementDocument.update({ where: { documentId }, data: header });
+      if (referenceNumber !== undefined || receivingDepartment !== undefined) {
+        const linkedIds = doc.lines.flatMap(({ assetId, transaction }) =>
+          transaction?.movementDocumentId === documentId && transaction.assetId === assetId ? [transaction.transactionId] : []);
+        if (!linkedIds.length || linkedIds.length !== doc.lines.length) {
+          throw new AppError(ErrorCodes.CONFLICT, "The saved custody history is incomplete", 409);
+        }
+        await tx.assetTransaction.updateMany({
+          where: { transactionId: { in: linkedIds } }, data: { referenceNumber, receivingDepartment },
+        });
+      }
+      const conditionChanges = [];
+      if (conditions) {
+        this.ensureUniqueAssetIds(conditions.map(({ assetId }) => ({ assetId })));
+        for (const { assetId, conditionNotes } of conditions) {
+          const transaction = doc.lines.find((line) => line.assetId === assetId)?.transaction;
+          if (transaction?.movementDocumentId !== documentId || transaction.assetId !== assetId) {
+            throw new AppError(ErrorCodes.CONFLICT, "Condition can only be edited for an existing transaction on this form", 409);
+          }
+          conditionChanges.push({ assetId: String(assetId), before: transaction.conditionNotes, after: conditionNotes });
+          await tx.assetTransaction.update({ where: { transactionId: transaction.transactionId }, data: { conditionNotes } });
+        }
+      }
+      await this.audit.record({
+        actorUserId: actor.userId, requestId: actor.requestId, action: "asset.movement.update",
+        targetType: "asset_movement_document", targetId: String(documentId), result: "success",
+        metadata: { before, after, conditions: conditionChanges },
+      }, tx);
+    });
+  }
+
+  deleteForm(documentId: bigint, type: AssetMovementDocumentType, actor: MovementActor) {
+    return runInTransaction(this.prisma, async (tx) => {
+      const doc = await this.lockDocument(tx, documentId, type);
+      for (const assetId of this.sortedAssetIds(doc.lines)) {
+        await tx.$queryRaw`SELECT asset_id FROM assets WHERE asset_id = ${assetId} FOR UPDATE`;
+      }
+      const lines = await tx.assetMovementDocumentLine.findMany({
+        where: { documentId }, include: { asset: true, transaction: true },
+      });
+      const { reason, effects } = await assetMovementEffects(tx, doc, lines);
+      if (reason) throw new AppError(ErrorCodes.CONFLICT, reason, 409);
+      for (const effect of effects) {
+        await tx.asset.update({ where: { assetId: effect.assetId },
+          data: { assetStatus: effect.status, currentAssigneeEmployeeId: effect.holder } });
+      }
+      await tx.assetMovementDocument.update({ where: { documentId }, data: { voidedAt: new Date() } });
+      await this.audit.record({
+        actorUserId: actor.userId, requestId: actor.requestId, action: "asset.movement.delete",
+        targetType: "asset_movement_document", targetId: String(documentId), result: "success",
+        metadata: { type, employeeId: doc.employeeId?.toString() ?? null, assets: effects.map((effect) => String(effect.assetId)) },
+      }, tx);
+    });
+  }
+
   async getDocument(documentId: bigint, client: Prisma.TransactionClient = this.prisma) {
     const doc = await client.assetMovementDocument.findUnique({
       where: { documentId },
@@ -259,11 +386,13 @@ export class AssetMovementService {
         processedByUser: { select: { displayName: true } },
       },
     });
-    if (!doc) {
+    if (!doc || doc.voidedAt) {
       throw new AppError(ErrorCodes.NOT_FOUND, "Movement document not found", 404);
     }
+    const { idempotencyKey: _key, ...record } = doc;
     return {
-      ...doc,
+      ...record,
+      deleteRestriction: (await assetMovementEffects(client, doc, doc.lines)).reason,
       lines: doc.lines.map((line) => ({ ...line, asset: withInventoryDetails(line.asset) })),
     };
   }

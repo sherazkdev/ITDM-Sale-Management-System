@@ -226,6 +226,7 @@ export default function AssetDetailPage() {
         cell: (row) => {
           const doc = row.movementDocument;
           if (!doc?.documentId) return "—";
+          if (doc.voidedAt) return `Deleted form #${doc.documentId}`;
           const kind = row.transactionType === "RETURN" ? "return" : "issuance";
           return (
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">

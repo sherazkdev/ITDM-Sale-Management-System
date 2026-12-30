@@ -13,6 +13,7 @@ const movementHeaderSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().datetime().optional(),
   ),
+  idempotencyKey: z.string().min(1).max(128).optional(),
   assets: z.array(movementLineSchema).min(1, "Select at least one asset"),
 });
 

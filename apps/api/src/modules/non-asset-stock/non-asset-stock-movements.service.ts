@@ -1,4 +1,4 @@
-import { NonAssetStockMovementType, Prisma, type PrismaClient } from "@prisma/client";
+import { NonAssetStockMovementType, Prisma, type NonAssetStockMovement, type PrismaClient } from "@prisma/client";
 import { AppError } from "../../shared/errors/app-error.js";
 import { ErrorCodes } from "../../shared/errors/error-codes.js";
 import type { AuditService } from "../../shared/audit/audit.service.js";
@@ -10,6 +10,10 @@ import {
 } from "./non-asset-stock-quantities.js";
 import { enrichNonAssetStockMovement, enrichNonAssetStockItem } from "./non-asset-stock.presenter.js";
 import { stripAssetFinancials } from "../../shared/auth/finance-access.js";
+
+import type { UpdateStockForm } from "./non-asset-stock.schema.js";
+
+const handovers = { in: [NonAssetStockMovementType.ISSUE, NonAssetStockMovementType.RETURN] };
 
 type AuditCtx = { actorUserId?: bigint; requestId?: string };
 type StockHandoverInput = {
@@ -56,21 +60,19 @@ export class NonAssetStockMovementsService {
   ): Promise<MovementTotals> {
     const grouped = await client.nonAssetStockMovement.groupBy({
       by: ["movementType"],
-      where: { stockItemId },
+      where: { stockItemId, voidedAt: null },
       _sum: { quantity: true },
     });
     const sum = (type: NonAssetStockMovementType) =>
-      Number(
-        grouped.find((g) => g.movementType === type)?._sum.quantity?.toString() ?? "0",
-      );
+      grouped.find((group) => group.movementType === type)?._sum.quantity ?? new Prisma.Decimal(0);
     const issued = sum(NonAssetStockMovementType.ISSUE);
     const returned = sum(NonAssetStockMovementType.RETURN);
     return {
-      quantityIssued: issued,
-      quantityReturned: returned,
-      quantityReplenished: sum(NonAssetStockMovementType.REPLENISHMENT),
-      quantityWrittenOff: sum(NonAssetStockMovementType.WRITE_OFF),
-      quantityIssuedOutstanding: Math.max(0, issued - returned),
+      quantityIssued: issued.toNumber(),
+      quantityReturned: returned.toNumber(),
+      quantityReplenished: sum(NonAssetStockMovementType.REPLENISHMENT).toNumber(),
+      quantityWrittenOff: sum(NonAssetStockMovementType.WRITE_OFF).toNumber(),
+      quantityIssuedOutstanding: Prisma.Decimal.max(0, issued.sub(returned)).toNumber(),
     };
   }
 
@@ -100,6 +102,7 @@ export class NonAssetStockMovementsService {
       where: {
         stockItemId,
         movementId,
+        voidedAt: null,
         movementType: { in: [NonAssetStockMovementType.ISSUE, NonAssetStockMovementType.RETURN] },
       },
       include: {
@@ -115,9 +118,125 @@ export class NonAssetStockMovementsService {
     if (!record) throw new AppError(ErrorCodes.NOT_FOUND, "Stock movement not found", 404);
     const { stockItem, ...movement } = record;
     return {
-      movement: enrichNonAssetStockMovement(movement),
+      movement: { ...enrichNonAssetStockMovement(movement), editableQuantity: String(movement.quantity) },
+      correctionRestriction: await this.correctionRestriction(this.prisma, movement, stockItem.quantityAvailable),
       item: enrichNonAssetStockItem(stockItem, await this.aggregateTotals(stockItemId)),
     };
+  }
+
+  async listForms(query: PaginationQuery, search: string) {
+    const matches = { contains: search, mode: "insensitive" } as const;
+    const id = /^[1-9]\d{0,17}$/.test(search) ? BigInt(search) : undefined;
+    const where: Prisma.NonAssetStockMovementWhereInput = {
+      voidedAt: null, movementType: handovers,
+      ...(search && { OR: [
+        ...(id ? [{ movementId: id }] : []),
+        { referenceReason: matches },
+        { employee: { fullName: matches } }, { employee: { employeeNumber: matches } },
+        { stockItem: { OR: [{ stockCode: matches }, { itemName: matches }] } },
+      ] }),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.nonAssetStockMovement.findMany({
+        where, orderBy: { movementId: "desc" }, skip: (query.page - 1) * query.pageSize, take: query.pageSize,
+        select: { movementId: true, movementType: true, stockItemId: true, createdAt: true, referenceReason: true,
+          stockItem: { select: { stockCode: true, itemName: true } },
+          employee: { select: { employeeNumber: true, fullName: true } },
+        },
+      }),
+      this.prisma.nonAssetStockMovement.count({ where }),
+    ]);
+    return { items, total };
+  }
+
+  private async correctionRestriction(tx: Prisma.TransactionClient, movement: NonAssetStockMovement, available: Prisma.Decimal) {
+    const { stockItemId, movementId, quantityBefore, quantityAfter, quantity, movementType } = movement;
+    const latest = await tx.nonAssetStockMovement.findFirst({
+      where: { stockItemId, voidedAt: null }, orderBy: { movementId: "desc" }, select: { movementId: true },
+    });
+    if (latest?.movementId !== movementId) return "Later stock movements depend on this entry";
+    const expectedAfter = movementType === NonAssetStockMovementType.ISSUE
+      ? quantityBefore?.sub(quantity) : quantityBefore?.add(quantity);
+    if (!quantityBefore || !quantityAfter || quantityBefore.lt(0) || !expectedAfter?.eq(quantityAfter) ||
+        !quantityAfter.eq(available) || (!movement.employeeId && !movement.department)) {
+      return "The saved stock balance or recipient cannot be verified";
+    }
+    return null;
+  }
+
+  private async correctForm(stockItemId: bigint, movementId: bigint, input: UpdateStockForm | null, ctx: AuditCtx) {
+    return this.prisma.$transaction(async (tx) => {
+      // Issue, return and correction use the same stock item lock.
+      const item = await this.lockStockItem(tx, stockItemId);
+      const movement = await tx.nonAssetStockMovement.findFirst({
+        where: { stockItemId, movementId, voidedAt: null, movementType: handovers },
+      });
+      if (!movement) throw new AppError(ErrorCodes.NOT_FOUND, "Stock movement not found", 404);
+      if (input?.department !== undefined && !movement.employeeId) {
+        throw new AppError(ErrorCodes.CONFLICT, "Department identifies the recipient of this movement", 409);
+      }
+      const quantity = input?.quantity === undefined ? movement.quantity : toDecimal(input.quantity);
+      const changesStock = input === null || !quantity.eq(movement.quantity);
+      let available = item.quantityAvailable;
+      if (changesStock) {
+        const restriction = await this.correctionRestriction(tx, movement, available);
+        if (restriction) throw new AppError(ErrorCodes.CONFLICT, restriction, 409);
+        const before = movement.quantityBefore!;
+        const issuance = movement.movementType === NonAssetStockMovementType.ISSUE;
+        const corrected = input === null ? new Prisma.Decimal(0) : quantity;
+        available = issuance ? before.sub(corrected) : before.add(corrected);
+        assertNonNegativeAvailable(available);
+        const outstanding = await this.outstandingIssuedToRecipient(
+          tx, stockItemId, movement.employeeId ?? undefined, movement.department ?? undefined,
+        );
+        const correctedOutstanding = issuance
+          ? outstanding.sub(movement.quantity).add(corrected)
+          : outstanding.add(movement.quantity).sub(corrected);
+        if (correctedOutstanding.lt(0)) {
+          throw new AppError(ErrorCodes.VALIDATION_ERROR, "Correction exceeds outstanding issued stock for this recipient", 422);
+        }
+        if (available.gt(item.quantityOnHand)) {
+          throw new AppError(ErrorCodes.CONFLICT, "Correction would exceed the registered stock balance", 409);
+        }
+        await tx.nonAssetStockItem.update({ where: { stockItemId }, data: { quantityAvailable: available } });
+      }
+      const details = input && {
+        department: input.department, referenceReason: input.referenceReason,
+        location: input.location, conditionNotes: input.conditionNotes,
+      };
+      const before: Record<string, string | null> = {};
+      const after: Record<string, string | null> = {};
+      if (details) {
+        for (const key of Object.keys(details) as (keyof typeof details)[]) {
+          if (details[key] !== undefined) {
+            before[key] = movement[key];
+            after[key] = details[key] ?? null;
+          }
+        }
+      }
+      await tx.nonAssetStockMovement.update({
+        where: { movementId },
+        data: input === null ? { voidedAt: new Date() } : {
+          ...details, ...(changesStock ? { quantity, quantityAfter: available } : {}),
+        },
+      });
+      await this.audit.record({
+        ...ctx, action: input === null ? "stock.movement.delete" : "stock.movement.update",
+        targetType: "non_asset_stock_movement", targetId: String(movementId), result: "success",
+        metadata: { stockItemId: String(stockItemId), before, after,
+          originalQuantity: String(movement.quantity), correctedQuantity: input === null ? null : String(quantity),
+          availableBefore: String(item.quantityAvailable), availableAfter: String(available),
+        },
+      }, tx);
+    });
+  }
+
+  updateForm(stockItemId: bigint, movementId: bigint, input: UpdateStockForm, ctx: AuditCtx) {
+    return this.correctForm(stockItemId, movementId, input, ctx);
+  }
+
+  deleteForm(stockItemId: bigint, movementId: bigint, ctx: AuditCtx) {
+    return this.correctForm(stockItemId, movementId, null, ctx);
   }
 
   async outstandingForEmployee(employeeId: bigint) {
@@ -125,6 +244,7 @@ export class NonAssetStockMovementsService {
       by: ["stockItemId", "movementType"],
       where: {
         employeeId,
+        voidedAt: null,
         movementType: { in: [NonAssetStockMovementType.ISSUE, NonAssetStockMovementType.RETURN] },
       },
       _sum: { quantity: true },
@@ -149,6 +269,7 @@ export class NonAssetStockMovementsService {
     const movements = await tx.nonAssetStockMovement.findMany({
       where: {
         stockItemId,
+        voidedAt: null,
         movementType: { in: [NonAssetStockMovementType.ISSUE, NonAssetStockMovementType.RETURN] },
         ...(employeeId ? { employeeId } : department ? { department, employeeId: null } : {}),
       },
@@ -182,6 +303,7 @@ export class NonAssetStockMovementsService {
       },
     });
     if (!existing) return null;
+    if (existing.voidedAt) throw new AppError(ErrorCodes.CONFLICT, "This stock request belongs to a deleted movement", 409);
     const { stockItem, ...movement } = existing;
     const publicMovement = { ...movement, stockItem: stripAssetFinancials(stockItem) };
     return {

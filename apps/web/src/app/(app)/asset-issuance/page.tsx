@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { movementEditSource } from "@/lib/domain/edit-record-sources";
 import { PermissionKeys } from "@/lib/permissions";
 
 export default function AssetIssuancePage() {
@@ -46,10 +47,11 @@ export default function AssetIssuancePage() {
       ? { kind: "asset", id: documentId, operation: params.get("type") === "return" ? "return" : "issue" }
       : null;
 
-  function openMovement(movement: MovementLink) {
+  function openMovement(movement: MovementLink, edit = false) {
     const target = new URLSearchParams(movement.kind === "asset"
       ? { documentId: movement.id, type: movement.operation }
       : { stockItemId: movement.stockItemId, movementId: movement.id });
+    if (edit) target.set("edit", "1");
     router.push("/asset-issuance?" + target.toString());
   }
 
@@ -72,13 +74,15 @@ export default function AssetIssuancePage() {
             ) : null}
             {canIssue || canReturn ? (
               <ManagementActions entity="movement" create="/asset-issuance"
-                editUnavailable="Saved inventory movements are view-only." />
+                editSource={canRead ? movementEditSource({ issue: canIssueAsset, return: canReturnAsset, stock: canMoveStock }) : undefined} />
             ) : null}
           </div>
         }
       />
       {loading ? <p role="status" className="text-sm">Loading Inventory Forms…</p> : view ? (
-        canRead ? <InventoryMovementView link={view} /> : <Card className="p-4 text-sm">Asset read permission is required to view movements.</Card>
+        <InventoryMovementView key={`${view.kind}-${view.id}-${params.get("edit") ?? "view"}`} link={view}
+          editing={params.get("edit") === "1"} onEdit={() => openMovement(view, true)}
+          onSaved={() => openMovement(view)} onDeleted={() => router.push("/asset-issuance")} />
       ) : canIssue || canReturn ? (
         <Tabs value={operation} onValueChange={(value) => setOperation(value as InventoryOperation)}>
           <TabsList aria-label="Movement type">

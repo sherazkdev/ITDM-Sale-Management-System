@@ -91,7 +91,7 @@ export function NonAssetStockOperations({ item, canManage }: { item: NonAssetSto
     {
       key: "document",
       header: "Form",
-      cell: (row) => row.movementType === "ISSUE" || row.movementType === "RETURN" ? (
+      cell: (row) => row.voidedAt ? "Deleted form" : row.movementType === "ISSUE" || row.movementType === "RETURN" ? (
         <Link className="text-primary hover:underline" href={`/asset-issuance?stockItemId=${item.stockItemId}&movementId=${row.movementId}`}>
           View form
         </Link>

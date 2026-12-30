@@ -1,3 +1,4 @@
+import type { AssetMovementDocumentType } from "@prisma/client";
 import type { Request, Response } from "express";
 import type { z } from "zod";
 import { AppError } from "../../shared/errors/app-error.js";
@@ -7,6 +8,9 @@ import {
   stripAssetFinancials,
 } from "../../shared/auth/finance-access.js";
 import { asyncHandler } from "../../shared/http/async-handler.js";
+import { paginationMeta } from "../../shared/http/pagination.schema.js";
+import { parseListPagination } from "../../shared/http/parse-list-query.js";
+import type { UpdateAssetForm } from "./asset-movement.schema.js";
 import { sendSuccess } from "../../shared/http/response.js";
 import { getRequestId } from "../../shared/middleware/request-id.js";
 import { toPublicJson } from "../../shared/json/serialize.js";
@@ -91,6 +95,27 @@ export class AssetMovementController {
     sendSuccess(res, toPublicJson(redactMovementAssetFinancials(req, doc)), {
       requestId: getRequestId(req),
     });
+  });
+
+  listForms = (type: AssetMovementDocumentType) => asyncHandler(async (req, res) => {
+    const query = parseListPagination(req, { sortDir: "desc" });
+    const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
+    const result = await this.service.listForms(type, query, search);
+    sendSuccess(res, toPublicJson(result.items), { requestId: getRequestId(req), ...paginationMeta(query.page, query.pageSize, result.total) });
+  });
+
+  updateForm = (type: AssetMovementDocumentType) => asyncHandler(async (req, res) => {
+    await this.service.updateForm(parseDocumentId(String(req.params.documentId)), type, req.body as UpdateAssetForm, {
+      userId: req.principal!.userId, requestId: getRequestId(req),
+    });
+    sendSuccess(res, { updated: true }, { requestId: getRequestId(req) });
+  });
+
+  deleteForm = (type: AssetMovementDocumentType) => asyncHandler(async (req, res) => {
+    await this.service.deleteForm(parseDocumentId(String(req.params.documentId)), type, {
+      userId: req.principal!.userId, requestId: getRequestId(req),
+    });
+    sendSuccess(res, { deleted: true }, { requestId: getRequestId(req) });
   });
 
   currentHolder = asyncHandler(async (req: Request, res: Response) => {

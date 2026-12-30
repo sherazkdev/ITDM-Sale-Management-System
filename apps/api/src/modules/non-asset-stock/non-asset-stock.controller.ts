@@ -3,6 +3,8 @@ import type { z } from "zod";
 import { AppError } from "../../shared/errors/app-error.js";
 import { ErrorCodes } from "../../shared/errors/error-codes.js";
 import { asyncHandler } from "../../shared/http/async-handler.js";
+import { parseListPagination } from "../../shared/http/parse-list-query.js";
+import type { UpdateStockForm } from "./non-asset-stock.schema.js";
 import { paginationMeta } from "../../shared/http/pagination.schema.js";
 import { sendSuccess } from "../../shared/http/response.js";
 import { getRequestId } from "../../shared/middleware/request-id.js";
@@ -109,6 +111,25 @@ export class NonAssetStockController {
       parseId(String(req.params.movementId)),
     );
     sendSuccess(res, toPublicJson(result), { requestId: getRequestId(req) });
+  });
+
+  listForms = asyncHandler(async (req, res) => {
+    const query = parseListPagination(req, { sortDir: "desc" });
+    const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
+    const result = await this.service.movementsService.listForms(query, search);
+    sendSuccess(res, toPublicJson(result.items), { requestId: getRequestId(req), ...paginationMeta(query.page, query.pageSize, result.total) });
+  });
+
+  updateForm = asyncHandler(async (req, res) => {
+    await this.service.movementsService.updateForm(parseId(String(req.params.id)), parseId(String(req.params.movementId)),
+      req.body as UpdateStockForm, { actorUserId: req.principal?.userId, requestId: getRequestId(req) });
+    sendSuccess(res, { updated: true }, { requestId: getRequestId(req) });
+  });
+
+  deleteForm = asyncHandler(async (req, res) => {
+    await this.service.movementsService.deleteForm(parseId(String(req.params.id)), parseId(String(req.params.movementId)),
+      { actorUserId: req.principal?.userId, requestId: getRequestId(req) });
+    sendSuccess(res, { deleted: true }, { requestId: getRequestId(req) });
   });
 
   issue = asyncHandler(async (req: Request, res: Response) => {

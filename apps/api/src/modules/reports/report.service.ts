@@ -120,6 +120,7 @@ export class ReportService {
       include: {
         category: true,
         movements: {
+          where: { voidedAt: null },
           include: {
             employee: {
               select: {
@@ -427,6 +428,7 @@ export class ReportService {
   /** Operational issuance/return lines (non-official layout — D12). */
   async assetMovements(format: ExportFormat) {
     const lines = await this.prisma.assetMovementDocumentLine.findMany({
+      where: { document: { voidedAt: null } },
       include: {
         document: {
           include: {

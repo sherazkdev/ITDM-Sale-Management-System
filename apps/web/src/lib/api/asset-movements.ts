@@ -1,6 +1,7 @@
-import { apiFetchBinary, apiGet, apiPost, saveBlobAsFile } from "./client";
+import { apiDelete, apiFetchBinary, apiGet, apiGetPage, apiPatch, apiPost, saveBlobAsFile } from "./client";
 import type { IssueAssetsInput, ReturnAssetsInput } from "@/lib/validators/asset-movement";
 import type { Asset } from "./assets";
+import { toQueryString } from "./query-string";
 
 export type MovementDocumentLine = {
   assetId: string;
@@ -12,6 +13,7 @@ export type MovementDocumentLine = {
 export type MovementDocument = {
   documentId: string;
   documentType: string;
+  deleteRestriction: string | null;
   referenceNumber: string | null;
   occurredAt: string;
   employeeId: string;
@@ -39,6 +41,7 @@ function toMovementBody(input: IssueAssetsInput | ReturnAssetsInput) {
     referenceNumber: input.referenceNumber || undefined,
     location: input.location || undefined,
     occurredAt: input.occurredAt || undefined,
+    idempotencyKey: input.idempotencyKey,
     assets: input.assets.map((a) => ({
       assetId: a.assetId,
       conditionNotes: a.conditionNotes || undefined,
@@ -60,6 +63,29 @@ export function fetchIssuanceDocument(documentId: string) {
 
 export function fetchReturnDocument(documentId: string) {
   return apiGet<MovementDocument>(`/asset-returns/${documentId}`);
+}
+
+type AssetFormSummary = Pick<MovementDocument, "documentId" | "referenceNumber" | "occurredAt" | "employee">;
+
+function movementPath(operation: "issue" | "return") {
+  return operation === "return" ? "/asset-returns" : "/asset-issuances";
+}
+
+export function fetchAssetForms(operation: "issue" | "return", search: string, page: number, pageSize: number) {
+  return apiGetPage<AssetFormSummary>(`${movementPath(operation)}${toQueryString({ search, page, pageSize })}`);
+}
+
+export function updateAssetForm(operation: "issue" | "return", id: string, input: {
+  location?: string | null;
+  referenceNumber?: string | null;
+  receivingDepartment?: string;
+  conditions?: { assetId: string; conditionNotes: string | null }[];
+}) {
+  return apiPatch<unknown>(`${movementPath(operation)}/${id}`, input);
+}
+
+export function deleteAssetForm(operation: "issue" | "return", id: string) {
+  return apiDelete<unknown>(`${movementPath(operation)}/${id}`);
 }
 
 function officialXlsxPath(documentId: string, kind: OfficialMovementKind): string {

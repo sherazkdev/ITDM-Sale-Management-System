@@ -31,6 +31,20 @@ export const updateNonAssetStockItemSchema = z.object({
 
 const positiveQty = z.coerce.number().positive("Quantity must be greater than zero");
 
+const correctionText = (max: number) => z.string().trim().max(max).transform((value) => value || null).nullable().optional();
+export const updateStockFormSchema = z.object({
+  quantity: z.union([z.string().trim(), z.number().finite()]).refine(
+    (value) => /^\d{1,14}(\.\d{1,4})?$/.test(String(value)) && Number(value) > 0 &&
+      (typeof value === "string" || Number.isSafeInteger(Math.round(value * 10000))),
+    "Enter a positive quantity with up to four decimal places",
+  ).optional(),
+  location: correctionText(255),
+  referenceReason: correctionText(255),
+  conditionNotes: correctionText(4000),
+  department: correctionText(128),
+}).strict().refine((input) => Object.keys(input).length > 0, "Enter at least one correction");
+export type UpdateStockForm = z.output<typeof updateStockFormSchema>;
+
 export const nonAssetStockMovementBodySchema = z.object({
   quantity: positiveQty,
   employeeId: z.string().regex(/^\d+$/).optional(),

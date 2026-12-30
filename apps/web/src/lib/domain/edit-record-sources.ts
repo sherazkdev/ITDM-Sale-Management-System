@@ -1,6 +1,7 @@
 import type { EditRecord, EditRecordSource } from "@/components/common/EditRecordPicker";
 import type { PaginatedResult } from "@/lib/api/client";
 import { fetchAssetCategories, type AssetCategory } from "@/lib/api/asset-categories";
+import { fetchAssetForms } from "@/lib/api/asset-movements";
 import { fetchAssets } from "@/lib/api/assets";
 import { fetchComplaints } from "@/lib/api/complaints";
 import { complaintStatuses } from "@/lib/domain/complaint";
@@ -9,7 +10,7 @@ import { fetchDepartments, type Department } from "@/lib/api/departments";
 import { fetchEmployees } from "@/lib/api/employees";
 import { fetchInvoices } from "@/lib/api/invoices";
 import { fetchMaintenanceRecords } from "@/lib/api/maintenance";
-import { fetchNonAssetStockItems } from "@/lib/api/non-asset-stock";
+import { fetchNonAssetStockItems, fetchStockForms } from "@/lib/api/non-asset-stock";
 import { fetchPurchaseOrders } from "@/lib/api/purchase-orders";
 import { fetchSoftwareLicenses } from "@/lib/api/software-licenses";
 import { fetchVendors } from "@/lib/api/vendors";
@@ -32,6 +33,38 @@ export const employeeEditSource: EditRecordSource = {
     unavailable: row.isActive ? undefined : "Inactive employee",
   })),
 };
+
+export function movementEditSource(permissions: { issue: boolean; return: boolean; stock: boolean }): EditRecordSource {
+  const options = [
+    ...(permissions.issue ? [{ value: "issue", label: "Fixed asset issuances" }] : []),
+    ...(permissions.return ? [{ value: "return", label: "Fixed asset returns" }] : []),
+    ...(permissions.stock ? [{ value: "stock", label: "Consumable issues and returns" }] : []),
+  ];
+  return {
+    key: "inventory-forms",
+    collectionLabel: "movements",
+    searchPlaceholder: "Search by form, employee, item or reference",
+    options,
+    async load(search, page, kind) {
+      if (kind === "stock") {
+        return editRecordPage(await fetchStockForms(search, page, pageSize), (row) => ({
+          id: row.movementId,
+          name: row.stockItem.itemName,
+          identifier: row.referenceReason || `#${row.movementId}`,
+          details: [row.movementType === "RETURN" ? "Return" : "Issuance", row.stockItem.stockCode, row.employee?.fullName].filter(Boolean).join(" · "),
+          edit: `/asset-issuance?stockItemId=${row.stockItemId}&movementId=${row.movementId}&edit=1`,
+        }));
+      }
+      const operation = kind === "return" ? "return" : "issue";
+      return editRecordPage(await fetchAssetForms(operation, search, page, pageSize), (row) => ({
+        id: row.documentId, name: row.employee?.fullName ?? (operation === "return" ? "Asset return" : "Asset issuance"),
+        identifier: row.referenceNumber || `#${row.documentId}`,
+        details: [row.employee?.employeeNumber, row.occurredAt.slice(0, 10)].filter(Boolean).join(" · "),
+        edit: `/asset-issuance?documentId=${row.documentId}&type=${operation}&edit=1`,
+      }));
+    },
+  };
+}
 
 export const inventoryEditSource: EditRecordSource = {
   key: "inventory",

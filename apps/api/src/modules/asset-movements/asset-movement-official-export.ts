@@ -53,7 +53,7 @@ export class AssetMovementOfficialExportService {
         },
       },
     });
-    if (!doc) {
+    if (!doc || doc.voidedAt) {
       throw new AppError(ErrorCodes.NOT_FOUND, "Movement document not found", 404);
     }
     return doc;

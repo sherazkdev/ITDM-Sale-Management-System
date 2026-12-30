@@ -49,7 +49,7 @@ export class AssetRepository {
             designation: true,
           },
         },
-        movementDocument: true,
+        movementDocument: { omit: { idempotencyKey: true } },
       },
     });
   }

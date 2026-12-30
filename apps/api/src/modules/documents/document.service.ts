@@ -128,6 +128,7 @@ export class DocumentService {
   ) {
     const doc = await this.prisma.assetMovementDocument.findUnique({
       where: { documentId },
+      omit: { idempotencyKey: true },
       include: {
         lines: { include: { asset: true, transaction: true } },
         employee: {
@@ -141,7 +142,7 @@ export class DocumentService {
         },
       },
     });
-    if (!doc) {
+    if (!doc || doc.voidedAt) {
       throw new AppError(ErrorCodes.NOT_FOUND, "Movement document not found", 404);
     }
 

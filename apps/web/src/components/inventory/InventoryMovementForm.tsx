@@ -151,6 +151,7 @@ export function InventoryMovementForm({
         receivingDepartment: department,
         referenceNumber: reference.trim(),
         location: location.trim(),
+        idempotencyKey: crypto.randomUUID(),
         assets: selectedLines.map(({ asset, conditionNotes }) => ({
           assetId: asset.assetId,
           conditionNotes: conditionNotes.trim(),

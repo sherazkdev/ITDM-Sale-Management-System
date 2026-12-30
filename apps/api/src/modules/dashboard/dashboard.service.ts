@@ -128,7 +128,7 @@ export class DashboardService {
             this.prisma.nonAssetStockItem.count(),
             this.prisma.assetMovementDocument.groupBy({
               by: ["documentType"],
-              where: Object.keys(movementWhere).length ? movementWhere : undefined,
+              where: { ...movementWhere, voidedAt: null },
               _count: { _all: true },
             }),
           ]);

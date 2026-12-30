@@ -1,4 +1,4 @@
-import { apiGet, apiGetPage, apiPatch, apiPost } from "./client";
+import { apiDelete, apiGet, apiGetPage, apiPatch, apiPost } from "./client";
 import { toQueryString } from "./query-string";
 import type { RegisterNonAssetStockInput, UpdateNonAssetStockMetadataInput } from "@/lib/validators/non-asset-stock";
 import { inventoryEditBody } from "./inventory-details";
@@ -107,6 +107,8 @@ export type NonAssetStockMovement = {
   movementId: string;
   stockItemId: string;
   movementType: string;
+  voidedAt?: string | null;
+  editableQuantity?: string;
   quantity: number;
   quantityBefore: number | null;
   quantityAfter: number | null;
@@ -144,9 +146,28 @@ export async function fetchNonAssetStockMovements(stockItemId: string, page = 1,
 }
 
 export function fetchNonAssetStockMovement(stockItemId: string, movementId: string) {
-  return apiGet<{ movement: NonAssetStockMovement; item: NonAssetStockItem }>(
+  return apiGet<{ movement: NonAssetStockMovement; item: NonAssetStockItem; correctionRestriction: string | null }>(
     `/non-asset-stock-items/${stockItemId}/movements/${movementId}`,
   );
+}
+
+type StockFormSummary = Pick<NonAssetStockMovement, "movementId" | "stockItemId" | "movementType" | "createdAt" | "referenceReason" | "employee"> & {
+  stockItem: { stockCode: string; itemName: string };
+};
+
+export function fetchStockForms(search: string, page: number, pageSize: number) {
+  return apiGetPage<StockFormSummary>(`/non-asset-stock-items/forms${toQueryString({ search, page, pageSize })}`);
+}
+
+export function updateStockForm(stockItemId: string, id: string, input: {
+  location?: string | null; referenceReason?: string | null; conditionNotes?: string | null;
+  department?: string | null; quantity?: string;
+}) {
+  return apiPatch<unknown>(`/non-asset-stock-items/${stockItemId}/movements/${id}`, input);
+}
+
+export function deleteStockForm(stockItemId: string, id: string) {
+  return apiDelete<unknown>(`/non-asset-stock-items/${stockItemId}/movements/${id}`);
 }
 
 async function postMovement(stockItemId: string, path: string, body: MovementPayload) {

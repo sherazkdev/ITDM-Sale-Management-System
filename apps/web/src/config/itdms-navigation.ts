@@ -75,7 +75,7 @@ export const ITDMS_NAV: NavSection[] = [
         label: "Issuance & returns",
         href: "/asset-issuance",
         icon: ArrowLeftRight,
-        permission: PermissionKeys.assetsIssue,
+        permission: PermissionKeys.assetsRead,
       },
     ],
   },

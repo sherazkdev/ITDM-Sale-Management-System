@@ -7,6 +7,7 @@ import {
   nonAssetStockMovementBodySchema,
   nonAssetStockQuantityBodySchema,
   updateNonAssetStockItemSchema,
+  updateStockFormSchema,
 } from "./non-asset-stock.schema.js";
 import type { NonAssetStockController } from "./non-asset-stock.controller.js";
 import type { AuthService } from "../auth/auth.service.js";
@@ -18,6 +19,7 @@ export function createNonAssetStockRouter(deps: {
   const router = Router();
   const authenticate = createAuthenticate(deps.authService);
 
+  router.get("/forms", authenticate, requirePermission(PermissionKeys.assetsRead), deps.nonAssetStockController.listForms);
   router.get("/", authenticate, requirePermission(PermissionKeys.assetsRead), deps.nonAssetStockController.list);
   router.post(
     "/",
@@ -79,5 +81,9 @@ export function createNonAssetStockRouter(deps: {
     validateBody(nonAssetStockQuantityBodySchema),
     deps.nonAssetStockController.writeOff,
   );
+  router.patch("/:id/movements/:movementId", authenticate, requirePermission(PermissionKeys.assetsManage),
+    validateBody(updateStockFormSchema), deps.nonAssetStockController.updateForm);
+  router.delete("/:id/movements/:movementId", authenticate, requirePermission(PermissionKeys.assetsManage),
+    deps.nonAssetStockController.deleteForm);
   return router;
 }

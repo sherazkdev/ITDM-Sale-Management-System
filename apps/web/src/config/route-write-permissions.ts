@@ -13,8 +13,6 @@ const WRITE_PATH_RULES: { test: (pathname: string) => boolean; permission: Permi
   { test: (p) => p === "/support/new" || /^\/support\/[^/]+\/edit$/.test(p), permission: PermissionKeys.maintenanceManage },
   { test: (p) => p === "/maintenance/new", permission: PermissionKeys.maintenanceManage },
   { test: (p) => p === "/software-licenses/new", permission: PermissionKeys.licensesManage },
-  { test: (p) => p === "/asset-issuance", permission: PermissionKeys.assetsIssue },
-  { test: (p) => p.startsWith("/asset-issuance/"), permission: PermissionKeys.assetsIssue },
 ];
 
 export function getWritePermissionForPath(pathname: string): PermissionKey | undefined {

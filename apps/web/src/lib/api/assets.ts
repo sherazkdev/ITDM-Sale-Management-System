@@ -34,7 +34,7 @@ export type AssetHistoryRow = {
   transactionDate: string;
   receivingDepartment?: string | null;
   employee?: { employeeId: string; fullName: string; employeeNumber: string } | null;
-  movementDocument?: { documentId: string; documentNumber: string } | null;
+  movementDocument?: { documentId: string; documentNumber: string; voidedAt?: string | null } | null;
 };
 
 export type AssetHolder = {
