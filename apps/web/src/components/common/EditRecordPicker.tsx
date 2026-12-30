@@ -68,34 +68,35 @@ export function EditRecordPicker({ entity, source, close, onCloseAutoFocus }: {
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent
-        className="flex max-h-[min(88dvh,720px)] w-[calc(100%-24px)] max-w-[650px] flex-col gap-0 overflow-hidden rounded-2xl p-0 shadow-2xl [&>button:last-child]:rounded-lg [&>button:last-child]:border [&>button:last-child]:p-2"
+        className="flex max-h-[min(calc(100dvh-16px),720px)] w-[calc(100%-24px)] max-w-[650px] flex-col gap-0 overflow-y-auto overscroll-contain rounded-2xl p-0 shadow-2xl sm:max-h-[min(88dvh,720px)] [&>button:last-child]:rounded-lg [&>button:last-child]:border [&>button:last-child]:p-2"
         onOpenAutoFocus={(event) => { event.preventDefault(); searchInput.current?.focus(); }}
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        <div className="flex items-start gap-3 border-b px-4 py-4 pr-12 sm:px-6 sm:py-5 sm:pr-14">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-b from-[#df402a] to-[#be2714] text-white shadow-md">
+        <div className="flex shrink-0 items-start gap-3 border-b px-4 py-3 pr-14 sm:px-6 sm:py-5 sm:pr-14 [@media(max-height:420px)]:py-2">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-b from-[#df402a] to-[#be2714] text-white shadow-md sm:size-11">
             <UserRoundPen className="size-5" aria-hidden />
           </span>
           <div className="min-w-0">
             <DialogTitle className="leading-snug">select {entity} to edit</DialogTitle>
-            <DialogDescription className="mt-1">search and choose one {entity} to open the edit form.</DialogDescription>
+            <DialogDescription className="mt-1 [@media(max-height:420px)]:sr-only">Choose one record to edit.</DialogDescription>
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2 px-4 pb-2 pt-4 sm:px-6">
-          <div className="relative min-w-0 flex-1">
+        <div className={cn("grid shrink-0 items-center gap-2 px-4 pb-2 pt-3 sm:px-6 sm:pt-4 [@media(max-height:420px)]:gap-1 [@media(max-height:420px)]:pb-1 [@media(max-height:420px)]:pt-2",
+          source.options && "sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]")}>
+          <div className="relative min-w-0">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <Input ref={searchInput} aria-label={`Search ${entity} records`} value={search} maxLength={100}
               onChange={(event) => { setSearch(event.target.value); goToPage(1); }}
               placeholder={source.searchPlaceholder ?? "search by name or identifier…"}
-              className="h-11 rounded-xl pl-9 focus-visible:border-[#d23924] focus-visible:ring-[#f2b7ae]" />
+              className="h-11 rounded-xl pl-9 focus-visible:border-[#d23924] focus-visible:ring-[#f2b7ae] [@media(max-height:420px)]:h-9" />
           </div>
           {source.options ? (
-            <NativeSelect aria-label="Record type" value={option} onChange={(event) => { setOption(event.target.value); goToPage(1); }}>
+            <NativeSelect aria-label="Record type" className="[@media(max-height:420px)]:h-9" value={option} onChange={(event) => { setOption(event.target.value); goToPage(1); }}>
               {source.options.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </NativeSelect>
           ) : null}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 sm:px-4">
+        <div className="min-h-20 flex-1 overflow-y-auto px-3 pb-3 sm:px-4">
           <p className="px-2 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground" aria-live="polite">
             {refreshing ? "Loading records…" : result.isError ? "Records unavailable" : `${term ? "Matching" : "All"} ${source.collectionLabel ?? "records"} (${result.data?.total ?? 0})`}
           </p>
@@ -132,18 +133,18 @@ export function EditRecordPicker({ entity, source, close, onCloseAutoFocus }: {
             <Button size="sm" variant="ghost" disabled={!nextPage || refreshing} onClick={() => goToPage(page + 1)}>Next</Button>
           </div>
         ) : null}
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t bg-muted/40 px-4 py-3 sm:px-6">
-          <div className="mr-auto flex w-full min-w-0 flex-wrap items-center gap-2 text-sm sm:w-auto sm:flex-1" aria-live="polite">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t bg-muted/40 px-4 py-3 sm:px-6 [@media(max-height:420px)]:px-3 [@media(max-height:420px)]:py-2">
+          <div className="mr-auto flex w-full min-w-0 flex-wrap items-center gap-2 text-sm sm:w-auto sm:flex-1 [@media(max-height:420px)]:w-auto" aria-live="polite">
             <span className="whitespace-nowrap rounded-full bg-[#fbe5df] px-2 py-1 text-xs font-semibold text-[#ac2916]">{selected ? 1 : 0} selected</span>
-            {selected ? <span className="break-words font-medium">{selected.name}{selected.identifier ? ` · ${selected.identifier}` : ""}</span> : null}
+            {selected ? <span className="min-w-0 font-medium [overflow-wrap:anywhere] [@media(max-height:420px)]:sr-only">{selected.name}{selected.identifier ? ` · ${selected.identifier}` : ""}</span> : null}
           </div>
-          <Button variant="outline" onClick={() => close()}>cancel</Button>
+          <Button variant="outline" className="[@media(max-height:420px)]:h-9 [@media(max-height:420px)]:px-2" onClick={() => close()}>cancel</Button>
           <Button disabled={!selected?.edit || refreshing || result.isError} onClick={() => {
             if (!selected?.edit || refreshing || result.isError) return;
             close(false);
             if (typeof selected.edit === "string") router.push(selected.edit);
             else selected.edit();
-          }} className="bg-gradient-to-b from-[#df402a] to-[#be2714] text-white hover:brightness-95">
+          }} className="bg-gradient-to-b from-[#df402a] to-[#be2714] text-white hover:brightness-95 [@media(max-height:420px)]:h-9 [@media(max-height:420px)]:px-2">
             <Pencil className="size-4" aria-hidden /> edit selected
           </Button>
         </div>

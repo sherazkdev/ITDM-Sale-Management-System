@@ -38,8 +38,8 @@ export function FormField({
     maxLength != null && currentLength != null && maxLength > 0;
 
   return (
-    <div className={cn("space-y-1.5", className)}>
-      <div className="flex items-baseline justify-between gap-2">
+    <div className={cn("min-w-0 space-y-1.5 [overflow-wrap:anywhere]", className)}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <Label htmlFor={htmlFor} className="text-sm font-medium">
           {label}
           {required ? (

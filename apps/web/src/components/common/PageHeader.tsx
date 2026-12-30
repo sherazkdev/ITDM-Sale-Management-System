@@ -39,9 +39,9 @@ export function PageHeader({
           aria-hidden
         />
         <header className="relative flex flex-col gap-4 md:flex-row md:flex-wrap md:items-end md:justify-between">
-          <div className="min-w-[12rem] flex-1">
+          <div className="min-w-0 flex-1 [overflow-wrap:anywhere] md:basis-48">
             {breadcrumbs && breadcrumbs.length > 0 ? (
-              <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1 text-xs text-muted-foreground">
+              <nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                 {breadcrumbs.map((crumb, i) => {
                   const last = i === breadcrumbs.length - 1;
                   return (
@@ -78,10 +78,10 @@ export function PageHeader({
   }
 
   return (
-    <header className={cn("flex flex-col gap-3 md:flex-row md:items-end md:justify-between", className)}>
-      <div className="min-w-0">
+    <header className={cn("flex min-w-0 flex-col gap-3 md:flex-row md:flex-wrap md:items-end md:justify-between", className)}>
+      <div className="min-w-0 [overflow-wrap:anywhere]">
         {breadcrumbs && breadcrumbs.length > 0 ? (
-          <nav aria-label="Breadcrumb" className="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
+          <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             {breadcrumbs.map((crumb, i) => {
               const last = i === breadcrumbs.length - 1;
               return (
@@ -105,7 +105,7 @@ export function PageHeader({
         ) : null}
       </div>
       {actions ? (
-        <div className={cn("flex items-center gap-2 flex-shrink-0", actionsAlignment === "end" && "justify-end")}>
+        <div className={cn("flex max-w-full flex-wrap items-center gap-2", actionsAlignment === "end" && "justify-end")}>
           {actions}
         </div>
       ) : null}

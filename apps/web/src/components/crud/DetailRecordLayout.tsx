@@ -46,7 +46,7 @@ export function DetailField({ label, value }: { label: string; value: React.Reac
   return (
     <div className="min-w-0">
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 text-sm text-foreground">{value}</dd>
+      <dd className="mt-0.5 text-sm text-foreground [overflow-wrap:anywhere]">{value}</dd>
     </div>
   );
 }

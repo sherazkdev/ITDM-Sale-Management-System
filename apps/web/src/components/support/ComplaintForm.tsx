@@ -3,21 +3,21 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from "react";
+import { useState, type ComponentPropsWithoutRef, type FormEvent } from "react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
 import { DepartmentSelect } from "@/components/forms/DepartmentSelect";
 import { EmployeeSearchSelect } from "@/components/forms/EmployeeSearchSelect";
+import { FormField } from "@/components/forms/FormField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { ApiClientError } from "@/lib/api/client";
 import { fetchComplaint, saveComplaint, type Complaint, type ComplaintDetail } from "@/lib/api/complaints";
 import { fetchEmployee } from "@/lib/api/employees";
 import { complaintDate, complaintLocations, complaintStatuses, employeeLabel, isComplaintDate } from "@/lib/domain/complaint";
 import { PermissionKeys } from "@/lib/permissions";
-
-const selectClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
 export function ComplaintEditScreen({ id }: { id: string }) {
   const query = useQuery({ queryKey: ["complaint", id], queryFn: () => fetchComplaint(id) });
@@ -100,13 +100,13 @@ export function ComplaintForm({ record }: { record?: ComplaintDetail }) {
       <SectionCard title="Complaint details">
         <form className="space-y-5" onSubmit={submit}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Complain Number" id="complaintNumber">
+            <FormField label="Complain Number" htmlFor="complaintNumber" required>
               <Input name="complaintNumber" id="complaintNumber" defaultValue={record?.complaintNumber} required maxLength={64} />
-            </Field>
-            <Field label="Complain Date" id="complaintDate">
+            </FormField>
+            <FormField label="Complain Date" htmlFor="complaintDate" required>
               <Input name="complaintDate" id="complaintDate" type="date" defaultValue={complaintDate(record?.complaintDate)} required />
-            </Field>
-            <Field label="Request By">
+            </FormField>
+            <FormField label="Request By" required>
               <EmployeeSearchSelect ariaLabel="Request By" value={requesterId} onChange={(id) => {
                 setRequesterId(id);
                 setDepartment(undefined);
@@ -116,40 +116,40 @@ export function ComplaintForm({ record }: { record?: ComplaintDetail }) {
                   Contact Number {requester.officialPhone || requester.contactNumber || "—"}
                 </span>
               ) : null}
-            </Field>
-            <Field label="Location" id="location">
-              <select id="location" name="location" className={selectClass} defaultValue={record?.location ?? ""} required>
+            </FormField>
+            <FormField label="Location" htmlFor="location" required>
+              <NativeSelect id="location" name="location" defaultValue={record?.location ?? ""} required>
                 <option value="" disabled>Select location</option>
                 {Object.entries(complaintLocations).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </Field>
-            <Field label="Department">
+              </NativeSelect>
+            </FormField>
+            <FormField label="Department">
               <DepartmentSelect value={departmentId} onChange={(id) => setDepartment({ requesterId, id })} />
               {!requesterChanged && record?.department ? (
                 <span className="text-xs text-muted-foreground">Linked department {record.department.departmentName}</span>
               ) : null}
-            </Field>
-            <Field label="Complain Type" id="complaintType">
+            </FormField>
+            <FormField label="Complain Type" htmlFor="complaintType" required>
               <Input name="complaintType" id="complaintType" defaultValue={record?.complaintType} required maxLength={255} />
-            </Field>
-            <Field label="Job Assigned To">
+            </FormField>
+            <FormField label="Job Assigned To" required>
               <EmployeeSearchSelect ariaLabel="Job Assigned To" value={assigneeId} onChange={setAssigneeId}
                 placeholder={record?.assignee.employeeId === assigneeId && record ? employeeLabel(record.assignee) : undefined} />
-            </Field>
-            <Field label="Status" id="status">
-              <select id="status" className={selectClass} value={status} onChange={(event) => setStatus(event.target.value as Complaint["status"])}>
+            </FormField>
+            <FormField label="Status" htmlFor="status">
+              <NativeSelect id="status" value={status} onChange={(event) => setStatus(event.target.value as Complaint["status"])}>
                 {Object.entries(complaintStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </Field>
+              </NativeSelect>
+            </FormField>
             {status === "CLOSE" || record?.solvedOn ? (
-              <Field label="Solved On" id="solvedOn">
+              <FormField label="Solved On" htmlFor="solvedOn" required={status === "CLOSE"}>
                 <Input name="solvedOn" id="solvedOn" type="date" defaultValue={complaintDate(record?.solvedOn)} required={status === "CLOSE"} />
-              </Field>
+              </FormField>
             ) : null}
           </div>
-          <Field label="Solution Detail" id="solutionDetail">
+          <FormField label="Solution Detail" htmlFor="solutionDetail">
             <ComplaintTextarea name="solutionDetail" id="solutionDetail" defaultValue={record?.solutionDetail ?? ""} rows={4} maxLength={10000} />
-          </Field>
+          </FormField>
           {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" asChild><Link href={cancelUrl}>Cancel</Link></Button>
@@ -163,13 +163,4 @@ export function ComplaintForm({ record }: { record?: ComplaintDetail }) {
 
 export function ComplaintTextarea(props: ComponentPropsWithoutRef<"textarea">) {
   return <textarea className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" {...props} />;
-}
-
-export function Field({ id, label, children }: { id?: string; label: string; children: ReactNode }) {
-  return (
-    <div className="grid min-w-0 content-start gap-1.5">
-      {id ? <label className="text-sm font-medium" htmlFor={id}>{label}</label> : <span className="text-sm font-medium">{label}</span>}
-      {children}
-    </div>
-  );
 }

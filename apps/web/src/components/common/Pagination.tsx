@@ -87,7 +87,7 @@ export function Pagination({
         ) : null}
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-1 sm:justify-end">
         <Button
           variant="outline"
           size="icon"

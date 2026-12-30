@@ -7,7 +7,8 @@ import type { FormEvent } from "react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SectionCard } from "@/components/common/SectionCard";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { ComplaintTextarea, Field } from "@/components/support/ComplaintForm";
+import { ComplaintTextarea } from "@/components/support/ComplaintForm";
+import { FormField } from "@/components/forms/FormField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { appendComplaintProgress, fetchComplaint } from "@/lib/api/complaints";
@@ -84,12 +85,12 @@ export default function ViewComplaintPage() {
         ) : <p className="text-sm text-muted-foreground">No progress recorded.</p>}
         {canManage && row.status === "UNDER_PROCESS" && (
           <form className="mt-5 grid gap-4 border-t pt-4" onSubmit={submitProgress}>
-            <Field id="progressDate" label="Progress date">
+            <FormField htmlFor="progressDate" label="Progress date" required>
               <Input id="progressDate" name="progressDate" type="date" min={complaintDate(row.complaintDate)} required className="sm:max-w-xs" />
-            </Field>
-            <Field id="progressDetails" label="Progress details">
+            </FormField>
+            <FormField htmlFor="progressDetails" label="Progress details" required>
               <ComplaintTextarea id="progressDetails" name="details" rows={3} maxLength={10000} required />
-            </Field>
+            </FormField>
             {progress.isError && <p role="alert" className="text-sm text-destructive">{progress.error.message}</p>}
             <Button type="submit" className="justify-self-start" disabled={progress.isPending}>Add progress</Button>
           </form>

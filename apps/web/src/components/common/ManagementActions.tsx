@@ -42,7 +42,7 @@ export function ManagementActions({ entity, create, editSource, selectedCount = 
           <ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={8} collisionPadding={12}
-          className="w-[272px] max-w-[calc(100vw-24px)] rounded-[13px] border-slate-200 bg-white p-1.5
+          className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-[272px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-[13px] border-slate-200 bg-white p-1.5
             text-slate-900 shadow-[0_13px_26px_#0f172a33] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
           <DropdownMenuLabel className="px-2.5 pb-1.5 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400">

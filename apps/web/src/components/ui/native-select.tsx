@@ -17,7 +17,7 @@ export const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProp
     return (
       <div
         className={cn(
-          "relative flex h-10 w-full items-center rounded-[8px] border border-[#E5E7EB] bg-card transition-colors",
+          "relative flex h-10 w-full min-w-0 items-center rounded-[8px] border border-input bg-card transition-colors",
           "focus-within:ring-2 focus-within:ring-ring focus-within:border-ring",
           error && "border-destructive focus-within:ring-destructive",
           className,
@@ -29,7 +29,7 @@ export const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProp
         <select
           ref={ref}
           className={cn(
-            "h-full w-full flex-1 cursor-pointer appearance-none bg-transparent pr-9 text-sm text-foreground focus:outline-none",
+            "h-full w-full min-w-0 flex-1 cursor-pointer appearance-none bg-transparent pr-9 text-sm text-foreground focus:outline-none",
             leftIcon ? "pl-2.5" : "pl-3",
           )}
           {...props}

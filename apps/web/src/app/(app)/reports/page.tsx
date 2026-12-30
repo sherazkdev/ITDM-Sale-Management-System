@@ -157,11 +157,11 @@ export default function ReportsPage() {
       )}
 
       <Dialog open={previewSlug !== null} onOpenChange={(open) => !open && setPreviewSlug(null)}>
-        <DialogContent className="max-w-3xl max-h-[80vh] overflow-auto">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[80dvh] w-[calc(100%-24px)] max-w-3xl flex-col">
+          <DialogHeader className="shrink-0 pr-6">
             <DialogTitle>JSON preview — {previewSlug}</DialogTitle>
           </DialogHeader>
-          <pre className="text-xs bg-muted p-3 rounded-md overflow-auto">{JSON.stringify(previewJson, null, 2)}</pre>
+          <pre className="min-h-0 min-w-0 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs [overflow-wrap:anywhere]">{JSON.stringify(previewJson, null, 2)}</pre>
         </DialogContent>
       </Dialog>
     </div>

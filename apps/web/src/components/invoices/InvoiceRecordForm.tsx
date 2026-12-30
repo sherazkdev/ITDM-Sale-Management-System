@@ -9,6 +9,8 @@ import { SectionCard } from "@/components/common/SectionCard";
 import { FormField } from "@/components/forms/FormField";
 import { SearchableSelect } from "@/components/forms/SearchableSelect";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { DetailField } from "@/components/crud/DetailRecordLayout";
 import { Button } from "@/components/ui/button";
 import { createInvoice, updateInvoice, type Invoice, type InvoiceBalance } from "@/lib/api/invoices";
 import { fetchPurchaseOrder, fetchPurchaseOrders } from "@/lib/api/purchase-orders";
@@ -18,7 +20,6 @@ import { PermissionKeys } from "@/lib/permissions";
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import { invoiceMoney } from "@/lib/domain/invoice-ui";
 
-const selectClass = "h-10 w-full rounded-lg border border-input bg-card px-3 text-sm";
 const textFields = [
   { name: "accountAssignmentCategory", label: "Account Assignment Category" },
   { name: "glAccountOrCostCenter", label: "GL/Cost Center" },
@@ -124,10 +125,10 @@ export function InvoiceRecordForm({ record, balance, initialSearch = "" }: {
               <Input id="invoiceDate" name="invoiceDate" type="date" readOnly={!!record} required={!record} defaultValue={record?.invoiceDate.slice(0, 10)} />
             </FormField>
             <FormField label="Order reference type" htmlFor="referenceType">
-              <select id="referenceType" className={selectClass} value={kind} onChange={(event) => setKind(event.target.value)}>
+              <NativeSelect id="referenceType" value={kind} onChange={(event) => setKind(event.target.value)}>
                 <option value="PO">Linked PO / LVO</option>
                 <option value="SO">External SO</option>
-              </select>
+              </NativeSelect>
             </FormField>
             <FormField label="PO/LVO/SO Number" htmlFor={kind === "SO" ? "serviceOrderNumber" : undefined} required>
               {kind === "PO" ? (
@@ -147,11 +148,11 @@ export function InvoiceRecordForm({ record, balance, initialSearch = "" }: {
               </FormField>
             ) : <FormField label="Contract (from PO)"><p className="text-sm">{selected?.contract?.contractNumber ?? (unchangedOrder ? record?.purchaseOrder?.contract?.contractNumber : null) ?? "—"}</p></FormField>}
             <FormField label="Plant" htmlFor="plant">
-              <select id="plant" name="plant" className={selectClass} defaultValue={record?.plant ?? ""}>
+              <NativeSelect id="plant" name="plant" defaultValue={record?.plant ?? ""}>
                 <option value="">{accounting.plant ? `From order (${accounting.plant})` : "Select plant"}</option>
                 <option value="P001">P001</option>
                 <option value="P002">P002</option>
-              </select>
+              </NativeSelect>
             </FormField>
             {textFields.map(({ name, label }) => (
               <FormField key={name} label={label} htmlFor={name}>
@@ -160,14 +161,14 @@ export function InvoiceRecordForm({ record, balance, initialSearch = "" }: {
               </FormField>
             ))}
             <FormField label="Invoice Status" htmlFor="status" hint="Paid is set from recorded payments.">
-              <select id="status" name="status" className={selectClass} defaultValue={record?.onHold ? "Hold" : "Under Process"}>
+              <NativeSelect id="status" name="status" defaultValue={record?.onHold ? "Hold" : "Under Process"}>
                 <option>Under Process</option>
                 <option>Hold</option>
-              </select>
+              </NativeSelect>
             </FormField>
             <FormField label="Remarks" htmlFor="remarks">
               <textarea id="remarks" name="remarks" maxLength={4000} rows={3} defaultValue={record?.remarks ?? ""}
-                className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm" />
+                className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
             </FormField>
           </div>
           {record && hasPermission(PermissionKeys.financialCorrections) && (
@@ -176,9 +177,9 @@ export function InvoiceRecordForm({ record, balance, initialSearch = "" }: {
             </Link>
           )}
           <dl className="grid gap-4 border-t pt-4 text-sm sm:grid-cols-3">
-            <div><dt>Total Value</dt><dd>{invoiceMoney(amount, currency)}</dd></div>
-            <div><dt>Total Paid Value</dt><dd>{invoiceMoney(balance ? balance.paidTotal : "0", currency)}</dd></div>
-            <div><dt>Remaining Value</dt><dd>{invoiceMoney(balance ? balance.outstanding : amount, currency)}</dd></div>
+            <DetailField label="Total Value" value={invoiceMoney(amount, currency)} />
+            <DetailField label="Total Paid Value" value={invoiceMoney(balance ? balance.paidTotal : "0", currency)} />
+            <DetailField label="Remaining Value" value={invoiceMoney(balance ? balance.outstanding : amount, currency)} />
           </dl>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap justify-end gap-2">
