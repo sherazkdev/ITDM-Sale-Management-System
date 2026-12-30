@@ -21,6 +21,7 @@ export async function ensureTestDatabase(): Promise<void> {
   if (!embedded) {
     embedded = new EmbeddedPostgres({
       port: 55432,
+      initdbFlags: ["--encoding=UTF8", "--locale=C"],
       user: "itdms",
       password: "itdms_dev_password",
     });

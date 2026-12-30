@@ -1,5 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { employeeSearchPredicate, searchPattern } from "./field-search.js";
+import { AppError } from "../../shared/errors/app-error.js";
+import { ErrorCodes } from "../../shared/errors/error-codes.js";
 import { PermissionKeys as P } from "../../shared/auth/permissions.js";
 
 export const searchScopes = ["all", "employee", "vendor", "purchase-order", "low-value-order", "contract", "invoice", "inventory"] as const;
@@ -26,6 +28,17 @@ export async function globalSearch(db: PrismaClient, input: { search: string; sc
   const [items, counts] = await db.$transaction([
     db.$queryRaw<{kind: string; id: string; label: string; reference: string; href: string}[]>(Prisma.sql`SELECT * FROM (${union}) results ORDER BY CASE WHEN lower(label) = lower(${search}) OR lower(reference) = lower(${search}) THEN 0 ELSE 1 END, kind, lower(label), id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`),
     db.$queryRaw<{total: bigint}[]>(Prisma.sql`SELECT count(*) AS total FROM (${union}) results`),
-  ]);
+  ]).catch((error: unknown) => {
+    // PostgreSQL rejects UTF-8 input it cannot convert to a legacy server encoding.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2010" &&
+        error.meta?.code === "22P05" && typeof error.meta.message === "string" &&
+        error.meta.message.includes('in encoding "UTF8" has no equivalent in encoding')) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR, "This database cannot represent one or more characters in the search term.", 422,
+        { cause: error },
+      );
+    }
+    throw error;
+  });
   return { items, total: Number(counts[0]?.total ?? 0), page, pageSize };
 }
