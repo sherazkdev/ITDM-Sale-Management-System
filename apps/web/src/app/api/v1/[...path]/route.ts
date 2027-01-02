@@ -3,11 +3,31 @@ import { getServerApiOrigin } from "@/lib/api/server-origin";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
+const bodylessMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+const bodylessStatuses = new Set([204, 205, 304]);
+
 async function proxyRequest(request: NextRequest, context: RouteContext): Promise<NextResponse> {
   const { path } = await context.params;
   const segment = path.join("/");
   const origin = getServerApiOrigin();
   const incoming = new URL(request.url);
+  const method = request.method.toUpperCase();
+  const requestOrigin = request.headers.get("origin");
+  if (!bodylessMethods.has(method) && requestOrigin) {
+    // Next can expose its listener address in request.url behind a reverse proxy.
+    const host = request.headers.get("host") ?? incoming.host;
+    const forwardedProtocol = request.headers.get("x-forwarded-proto");
+    const protocol = forwardedProtocol === "https" || forwardedProtocol === "http"
+      ? forwardedProtocol
+      : incoming.protocol.slice(0, -1);
+    if (requestOrigin !== `${protocol}://${host}`) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "Cross-origin request rejected" } },
+        { status: 403 },
+      );
+    }
+  }
+
   const target = new URL(`/api/v1/${segment}`, origin);
   target.search = incoming.search;
 
@@ -23,12 +43,8 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
   const csrf = request.headers.get("x-itdms-requested-with");
   if (csrf) headers.set("x-itdms-requested-with", csrf);
 
-  const method = request.method.toUpperCase();
   const maxBodyBytes = 12 * 1024 * 1024;
-  const body =
-    method === "GET" || method === "HEAD" || method === "OPTIONS"
-      ? undefined
-      : await request.text();
+  const body = bodylessMethods.has(method) ? undefined : await request.text();
   if (body && body.length > maxBodyBytes) {
     return NextResponse.json(
       { success: false, error: { code: "PAYLOAD_TOO_LARGE", message: "Request body too large" } },
@@ -63,7 +79,9 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
     responseHeaders.append("set-cookie", c);
   }
 
-  const responseBody = await upstream.arrayBuffer();
+  const responseBody = method === "HEAD" || bodylessStatuses.has(upstream.status)
+    ? null
+    : await upstream.arrayBuffer();
   return new NextResponse(responseBody, {
     status: upstream.status,
     headers: responseHeaders,
@@ -71,6 +89,7 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
 }
 
 export const GET = proxyRequest;
+export const HEAD = proxyRequest;
 export const POST = proxyRequest;
 export const PUT = proxyRequest;
 export const PATCH = proxyRequest;

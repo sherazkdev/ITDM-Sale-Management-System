@@ -19,11 +19,7 @@ export function createApp(deps: AppDependencies): Express {
   const { env, logger, apiRouter } = deps;
 
   app.disable("x-powered-by");
-  const trustProxy =
-    env.NODE_ENV === "production" ||
-    process.env.ITDMS_TRUST_PROXY === "1" ||
-    env.ITDMS_TRUST_PROXY === "1";
-  app.set("trust proxy", trustProxy);
+  app.set("trust proxy", env.ITDMS_TRUST_PROXY === "1" ? 1 : false);
 
   app.use(requestIdMiddleware());
   app.use(

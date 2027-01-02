@@ -7,7 +7,7 @@ export const envSchema = z
     NODE_ENV: nodeEnvSchema.default("development"),
     /** When "1", enforce production-like secret length and forbid CSRF bypass (local staging). */
     ITDMS_STAGING_STRICT: z.enum(["0", "1"]).optional(),
-    /** When "1", enable Express trust proxy (reverse proxy / TLS termination). */
+    /** Set to "1" when all requests reach Express through exactly one trusted reverse proxy. */
     ITDMS_TRUST_PROXY: z.enum(["0", "1"]).optional(),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     /** Bind address (Render/Linux hosts require 0.0.0.0). */
