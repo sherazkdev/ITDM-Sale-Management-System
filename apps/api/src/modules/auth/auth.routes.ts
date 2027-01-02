@@ -12,6 +12,10 @@ export function createAuthRouter(deps: {
 }): Router {
   const router = Router();
   const authenticate = createAuthenticate(deps.authService);
+  router.use((_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
   const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     /** Production: brute-force protection. Non-production: headroom for E2E/QA (never use NODE_ENV=production locally for QA). */

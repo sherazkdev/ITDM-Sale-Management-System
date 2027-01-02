@@ -53,6 +53,7 @@ export default function SecuritySettingsPage() {
         </CardHeader>
         <CardContent>
           <form
+            method="post"
             onSubmit={handleSubmit((values) => mutation.mutate(values))}
             className="flex max-w-md flex-col gap-4"
           >

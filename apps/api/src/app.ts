@@ -55,15 +55,16 @@ export function createApp(deps: AppDependencies): Express {
       logger,
       genReqId: (req: Request) => req.requestId,
       customProps: (req: Request) => ({ requestId: req.requestId }),
-      // Session tokens must never reach logs: request Cookie/Authorization AND the login Set-Cookie.
-      redact: {
-        paths: [
-          "req.headers.authorization",
-          "req.headers.cookie",
-          'res.headers["set-cookie"]',
-          "res.headers.authorization",
-        ],
-        censor: "[REDACTED]",
+      // Log routing and timing without untrusted query strings, headers or bodies.
+      serializers: {
+        req: ({ id, method, url, remoteAddress, remotePort }) => ({
+          id,
+          method,
+          url: url?.split(/[?#]/, 1)[0],
+          remoteAddress,
+          remotePort,
+        }),
+        res: ({ statusCode }) => ({ statusCode }),
       },
     }),
   );

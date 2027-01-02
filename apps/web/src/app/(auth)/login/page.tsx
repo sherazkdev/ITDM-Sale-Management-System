@@ -18,6 +18,7 @@ import { ApiClientError } from "@/lib/api/client";
 import { ServiceUnavailableBanner } from "@/components/shell/ServiceUnavailableBanner";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useQueryClient } from "@tanstack/react-query";
+import { loginRedirectPath } from "@/lib/auth/login-redirect";
 
 export default function LoginPage() {
   return (
@@ -30,12 +31,15 @@ export default function LoginPage() {
 function LoginPageInner() {
   const router = useRouter();
   const search = useSearchParams();
-  const redirect = search.get("redirect") ?? "/dashboard";
+  const redirect = loginRedirectPath(search.get("redirect"));
   const reason = search.get("reason");
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [formReady, setFormReady] = useState(false);
   const { refresh, serviceUnavailable } = useAuth();
   const queryClient = useQueryClient();
+
+  useEffect(() => setFormReady(true), []);
 
   useEffect(() => {
     if (reason === "session_expired") {
@@ -61,7 +65,7 @@ function LoginPageInner() {
       queryClient.removeQueries({ queryKey: ["auth"] });
       await refresh();
       toast.success("Welcome back!", { description: values.username });
-      router.push(redirect.startsWith("/") ? redirect : "/dashboard");
+      router.replace(redirect);
       router.refresh();
     } catch (err) {
       const message =
@@ -109,7 +113,7 @@ function LoginPageInner() {
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">Sign in with your ITDMS username and password.</p>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="mt-8 flex flex-col gap-4" noValidate>
+      <form method="post" action="/login" onSubmit={handleSubmit(onSubmit)} className="mt-8 flex flex-col gap-4" noValidate>
         {serviceUnavailable || reason === "api_unavailable" ? (
           <ServiceUnavailableBanner compact />
         ) : null}
@@ -123,6 +127,7 @@ function LoginPageInner() {
           <Label htmlFor="username">Username</Label>
           <Input
             id="username"
+            disabled={!formReady}
             autoComplete="username"
             placeholder="Enter your username"
             leftIcon={<UserIcon />}
@@ -137,6 +142,7 @@ function LoginPageInner() {
           <Label htmlFor="password">Password</Label>
           <Input
             id="password"
+            disabled={!formReady}
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
             placeholder="Enter your password"
@@ -158,7 +164,7 @@ function LoginPageInner() {
           {errors.password ? <p className="text-xs text-destructive">{errors.password.message}</p> : null}
         </div>
 
-        <Button type="submit" size="lg" loading={isSubmitting} className="mt-2 w-full">
+        <Button type="submit" size="lg" disabled={!formReady} loading={isSubmitting} className="mt-2 w-full">
           {!isSubmitting ? (
             <>
               Sign in <ArrowRight className="h-4 w-4" />

@@ -25,6 +25,13 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
     }
 
     const requestId = getRequestId(req);
+    const route = req.path.toLowerCase().replace(/\/+$/, "");
+    const handlesCredentials =
+      route.startsWith("/api/v1/auth/") ||
+      route === "/api/v1/users/me/password" ||
+      (route === "/api/v1/users" && req.method === "POST");
+    // Exception text can include arguments from a failed credential or session operation.
+    const errorDetails = handlesCredentials ? {} : { err };
 
     if (err instanceof SyntaxError && "body" in err) {
       sendError(res, 400, ErrorCodes.BAD_REQUEST, "Invalid JSON body", requestId);
@@ -33,13 +40,13 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
 
     if (isAppError(err)) {
       if (!err.isOperational) {
-        logger.error({ err, requestId }, "Non-operational application error");
+        logger.error({ ...errorDetails, requestId }, "Non-operational application error");
       }
       sendError(res, err.statusCode, err.code, err.message, requestId, err.details);
       return;
     }
 
-    logger.error({ err: err as Error, requestId }, "Unhandled error");
+    logger.error({ ...errorDetails, requestId }, "Unhandled error");
     sendError(
       res,
       500,

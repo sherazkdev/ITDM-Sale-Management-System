@@ -167,6 +167,7 @@ export default function AdminPage() {
                 <DialogTitle>Create user</DialogTitle>
               </DialogHeader>
               <form
+                method="post"
                 className="space-y-3"
                 onSubmit={createHandleSubmit((values) => createMutation.mutate(values))}
                 noValidate

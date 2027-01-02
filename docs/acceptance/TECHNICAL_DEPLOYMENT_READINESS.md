@@ -52,6 +52,18 @@ RBAC tests exercised Superadmin, Manager, IT Staff, and restricted accounts, inc
 
 The optional ORLEN SVG is missing from the repository and returned HTTP 404 in the browser. The existing text fallback rendered. An authorized client asset is required to replace the fallback.
 
+### Follow-up security review
+
+The historical sign-in HTML omitted a form method. Browsers submit such forms with GET if the JavaScript handler is unavailable, which can expose submitted values in the address bar and history. This is a credible source of the historical issue. The affected accounts and environment remain unverified. [Browser form submission behavior](https://developer.mozilla.org/en-US/docs/Web/API/HTMLFormElement/method)
+
+Sign-in is now enabled after hydration and has a POST-only native fallback to a clean login navigation. The configured sign-in API still uses a JSON POST and a session cookie. Password-change and account-creation forms also declare POST. Login redirects carry a local pathname and a recognized reason when needed. They discard unexpected query fields and prohibit caching and referrer disclosure on the login response. API access logs retain method, path, status, request ID and timing while excluding query strings, headers and bodies. Unexpected credential-route errors exclude the exception payload. The nginx staging example records paths in its access log. The deployed ingress and external monitoring configuration still require operator verification. [OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)
+
+If a real password was entered and appeared in a URL, rotate it through the authorized account owner and invalidate affected sessions. Revoke any exposed session token. Ask the environment owner to check affected histories, access logs and telemetry under the client incident-handling process without copying secrets into tickets or reports. Historical exposure review and any client credential rotation remain with the authorized environment owner. [OWASP guidance on exposure in URL query strings](https://community.owasp.org/vulnerabilities/Information_exposure_through_query_strings_in_url)
+
+Client scenarios, roles, acceptance checks and the five pending Budget decisions are in the [client UAT handover](CLIENT_UAT_HANDOVER.md).
+
+The follow-up passed 40 focused API tests, all 137 frontend tests, both TypeScript checks, and both production builds. Two Microsoft Edge scenarios passed against the isolated production builds. They covered sign-in and sign-out, the protected-page return, historical query cleanup, the native POST fallback, password-form methods, browser navigation history and the audit CSV. The live API log retained sign-in events without recording the test password, database password, or session secret.
+
 ## Local review and deployment gates
 
 - Isolated local review is available at [Sign in](http://127.0.0.1:3046/login), [Dashboard](http://127.0.0.1:3046/dashboard), [Inventory Details](http://127.0.0.1:3046/assets), [Reports](http://127.0.0.1:3046/reports), and [API readiness](http://127.0.0.1:3044/api/v1/health/ready). The seeded review account is `uat.admin`. Its temporary credentials are stored only in local ignored rehearsal configuration.
